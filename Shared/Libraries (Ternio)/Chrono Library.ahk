@@ -11,25 +11,10 @@ PreventSystemGoingIdleUntilTimestamp(utcTimestamp) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    utcTimestampLabel := "N/A"
-    if ValidateDataUsingConstraint(utcTimestamp, "String", "ISO Date Time") = "" {
-        utcTimestampOverlay := utcTimestamp
-
-        utcTimestampOverlayLength := StrLen(utcTimestampOverlay)
-        if utcTimestampOverlayLength = 26 {
-            utcTimestampOverlay := SubStr(utcTimestampOverlay, 1, -7)
-        } else if utcTimestampOverlayLength = 23 {
-            utcTimestampOverlay := SubStr(utcTimestampOverlay, 1, -4)
-        }
-
-        utcTimestampLabel := Format("{} @ {} UTC", ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][FormatTime(StrReplace(StrReplace(StrReplace(utcTimestampOverlay, "-"), " "), ":"), "WDay") + 0], SubStr(utcTimestampOverlay, 12))
-    }
-
-    overlayValue := Format("Prevent System Going Idle Until Date Time ({})", utcTimestampLabel)
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("utcTimestamp As String [Constraint: ISO Date Time]", methodName, A_LineFile, A_LineNumber + 5, Map(
@@ -37,20 +22,17 @@ PreventSystemGoingIdleUntilTimestamp(utcTimestamp) {
             "Milliseconds Between Function Key Presses", Map("Default", 60000, "Floor", 2000, "Ceiling", 898000)
         ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [utcTimestamp], overlayValue)
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [utcTimestamp], "Prevent System Going Idle Until Timestamp")
+    utcTimestampLabel := FormatTime(RegExReplace(SubStr(utcTimestamp, 1, 19), "\D") . " L1033", "dddd '@' HH:mm:ss 'UTC'")
+    overlayValue      := Format("Prevent System Going Idle Until Date Time ({})", utcTimestampLabel)
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     settings := methodRegistry[methodName]["Settings"]
 
     millisecondsBetweenMouseMoves         := settings["Milliseconds Between Mouse Moves"]["Value"]
     millisecondsBetweenFunctionKeyPresses := settings["Milliseconds Between Function Key Presses"]["Value"]
 
-    utcTimestampLength := StrLen(utcTimestamp)
-    if utcTimestampLength = 26 {
-        utcTimestamp := SubStr(utcTimestamp, 1, -7)
-    } else if utcTimestampLength = 23 {
-        utcTimestamp := SubStr(utcTimestamp, 1, -4)
-    }
-
+    utcTimestamp                  := SubStr(utcTimestamp, 1, 19)
     utcTimestamp                  := RegExReplace(utcTimestamp, "\D")
     lastFunctionKeyPressTickCount := DllCall("Kernel32\GetTickCount64", "UInt64")
 
@@ -117,7 +99,7 @@ PreventSystemGoingIdleUntilTimestamp(utcTimestamp) {
     while A_NowUTC < utcTimestamp {
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 SetDirectoryTimestamp(directoryPath, utcTimestamp, timeType) {
@@ -126,27 +108,23 @@ SetDirectoryTimestamp(directoryPath, utcTimestamp, timeType) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    static timeTypeWhitelist := Format('"{1}", "{2}", "{3}"', "Accessed", "Created", "Modified")
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        timeTypeWhitelist := Format('"{1}", "{2}", "{3}"', "Accessed", "Created", "Modified")
         RegisterMethod("directoryPath As String [Constraint: Directory], utcTimestamp As String [Constraint: ISO Date Time], timeType As String [Whitelist: " . timeTypeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath, utcTimestamp, timeType], "Set Directory Timestamp")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath, utcTimestamp, timeType], "Set Directory Timestamp")
+    operationTrace := LogOperationBegan(operationTrace)
 
-    utcTimestampLength := StrLen(utcTimestamp)
-    if utcTimestampLength = 26 {
-        utcTimestamp := SubStr(utcTimestamp, 1, -7)
-    } else if utcTimestampLength = 23 {
-        utcTimestamp := SubStr(utcTimestamp, 1, -4)
-    }
+    utcTimestamp := SubStr(utcTimestamp, 1, 19)
 
     currentDirectoryTimestamp := GetDirectoryTimeAsTimestamp(directoryPath, timeType)
     if currentDirectoryTimestamp = utcTimestamp {
-        LogConclusion("Skipped", logConclusionData)
+        LogOperationSkipped(operationTrace)
         return
     }
 
@@ -165,7 +143,7 @@ SetDirectoryTimestamp(directoryPath, utcTimestamp, timeType) {
 
     utcFileTimeBuffer := Buffer(8, 0)
     if !DllCall("Kernel32\SystemTimeToFileTime", "Ptr", utcSystemTimeBuffer, "Ptr", utcFileTimeBuffer, "Int") {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to convert system time to file time format. [Kernel32\SystemTimeToFileTime" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert system time to file time format. [Kernel32\SystemTimeToFileTime" . ", System Error Code: " . A_LastError . "]")
     }
 
     accessMode := 0x100
@@ -174,7 +152,7 @@ SetDirectoryTimestamp(directoryPath, utcTimestamp, timeType) {
 
     directoryHandle := DllCall("Kernel32\CreateFileW", "WStr", directoryPath, "UInt", accessMode, "UInt", shareMode, "Ptr", 0, "UInt", 3, "UInt", flags, "Ptr", 0, "Ptr")
     if directoryHandle = -1 {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to open directory. [Kernel32\CreateFileW" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to open directory. [Kernel32\CreateFileW" . ", System Error Code: " . A_LastError . "]")
     }
 
     accessTimePointer   := 0
@@ -188,12 +166,12 @@ SetDirectoryTimestamp(directoryPath, utcTimestamp, timeType) {
 
     dateAndTimeSetToDirectorySuccessfully := DllCall("Kernel32\SetFileTime", "Ptr", directoryHandle, "Ptr", creationTimePointer, "Ptr", accessTimePointer, "Ptr", modifiedTimePointer, "Int")
     if !dateAndTimeSetToDirectorySuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "SetFileTime failed")
+        LogOperationFailed(operationTrace, A_LineNumber, "SetFileTime failed")
     }
 
     DllCall("Kernel32\CloseHandle", "Ptr", directoryHandle)
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 SetFileTimestamp(filePath, utcTimestamp, timeType) {
@@ -202,27 +180,23 @@ SetFileTimestamp(filePath, utcTimestamp, timeType) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    static timeTypeWhitelist := Format('"{1}", "{2}", "{3}"', "Accessed", "Created", "Modified")
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        timeTypeWhitelist := Format('"{1}", "{2}", "{3}"', "Accessed", "Created", "Modified")
         RegisterMethod("filePath As String [Constraint: Path], utcTimestamp As String [Constraint: ISO Date Time], timeType As String [Whitelist: " . timeTypeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, utcTimestamp, timeType], "Set File Timestamp")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, utcTimestamp, timeType], "Set File Timestamp")
+    operationTrace := LogOperationBegan(operationTrace)
 
-    utcTimestampLength := StrLen(utcTimestamp)
-    if utcTimestampLength = 26 {
-        utcTimestamp := SubStr(utcTimestamp, 1, -7)
-    } else if utcTimestampLength = 23 {
-        utcTimestamp := SubStr(utcTimestamp, 1, -4)
-    }
+    utcTimestamp := SubStr(utcTimestamp, 1, 19)
 
     currentFileTimestamp := GetFileTimeAsTimestamp(filePath, timeType)
     if currentFileTimestamp = utcTimestamp {
-        LogConclusion("Skipped", logConclusionData)
+        LogOperationSkipped(operationTrace)
         return
     }
 
@@ -242,7 +216,7 @@ SetFileTimestamp(filePath, utcTimestamp, timeType) {
 
     convertedSystemTimeToFileTimeSuccessfully := DllCall("Kernel32\SystemTimeToFileTime", "Ptr", utcSystemTimeBuffer, "Ptr", utcFileTimeBuffer, "Int")
     if !convertedSystemTimeToFileTimeSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to convert system time to file time format. [Kernel32\SystemTimeToFileTime" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert system time to file time format. [Kernel32\SystemTimeToFileTime" . ", System Error Code: " . A_LastError . "]")
     }
 
     accessMode := 0x100
@@ -251,7 +225,7 @@ SetFileTimestamp(filePath, utcTimestamp, timeType) {
 
     fileHandle := DllCall("Kernel32\CreateFileW", "WStr", filePath, "UInt", accessMode, "UInt", shareMode, "Ptr", 0, "UInt", 3, "UInt", flags, "Ptr", 0, "Ptr")
     if fileHandle = -1 {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to open file. [Kernel32\CreateFileW" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to open file. [Kernel32\CreateFileW" . ", System Error Code: " . A_LastError . "]")
     }
 
     accessTimePointer   := 0
@@ -266,12 +240,12 @@ SetFileTimestamp(filePath, utcTimestamp, timeType) {
 
     dateAndTimeSetToFileSuccessfully := DllCall("Kernel32\SetFileTime", "Ptr", fileHandle, "Ptr", creationTimePointer, "Ptr", accessTimePointer, "Ptr", modifiedTimePointer, "Int")
     if !dateAndTimeSetToFileSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "SetFileTime failed")
+        LogOperationFailed(operationTrace, A_LineNumber, "SetFileTime failed")
     }
 
     DllCall("Kernel32\CloseHandle", "Ptr", fileHandle)
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 WaitUntilFileIsModifiedToday(filePath) {
@@ -280,9 +254,9 @@ WaitUntilFileIsModifiedToday(filePath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -293,7 +267,9 @@ WaitUntilFileIsModifiedToday(filePath) {
             "Max Wait Minutes", Map("Default", 360, "Floor", 1, "Ceiling", 1438)
         ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath], "Wait Until File is Modified Today: " . filePath)
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath], "Wait Until File is Modified Today")
+    overlayValue   := "Wait Until File is Modified Today: " . filePath
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     settings := methodRegistry[methodName]["Settings"]
 
@@ -368,7 +344,7 @@ WaitUntilFileIsModifiedToday(filePath) {
 
     CoordMode("Mouse", previousMouseCoordinateMode)
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 ; **************************** ;
@@ -376,63 +352,50 @@ WaitUntilFileIsModifiedToday(filePath) {
 ; **************************** ;
 
 TelemetryTimestamp(durationInMilliseconds) {
-    result := Map(
-        "Duration in Milliseconds",  durationInMilliseconds
-    )
-
-    kernel32ModuleHandle   := DllCall("GetModuleHandle", "Str", "Kernel32", "Ptr")
-    preciseFunctionAddress := DllCall("GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "GetSystemTimePreciseAsFileTime", "Ptr")
-
-    originalAutoHotkeyThreadHandle   := DllCall("GetCurrentThread", "Ptr")
-    originalAutoHotkeyThreadPriority := DllCall("GetThreadPriority", "Ptr", originalAutoHotkeyThreadHandle, "Int")
-
-    if originalAutoHotkeyThreadPriority = 0 {
-        DllCall("SetThreadPriority", "Ptr", originalAutoHotkeyThreadHandle, "Int", 2) ; Change to Highest.
-    }
-
-    tickCountPre     := unset
     timingBuffer     := Buffer(24, 0)
     systemTimeBuffer := Buffer(16, 0)
     qpcPrePointer    := timingBuffer.Ptr
     fileTimePointer  := timingBuffer.Ptr + 8
     qpcPostPointer   := timingBuffer.Ptr + 16
-    qpcPreValue      := unset
-    qpcLoopStopValue := unset
+    qpcDurationTicks := (system["Environment"]["QPC Frequency"] * durationInMilliseconds // 1000)
     pairedReadings   := []
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    qpcPreValue      := NumGet(qpcPrePointer, "Int64")
-    qpcLoopStopValue := qpcPreValue + (system["Environment"]["QPC Frequency"] * durationInMilliseconds // 1000)
+    preciseFunctionAddress           := DllCall("GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "GetSystemTimePreciseAsFileTime", "Ptr")
+    currentThreadHandle              := DllCall("GetCurrentThread", "Ptr")
+    originalAutoHotkeyThreadPriority := DllCall("GetThreadPriority", "Ptr", currentThreadHandle, "Int")
 
-    if preciseFunctionAddress {
-        while qpcPreValue < qpcLoopStopValue {
-            tickCountPre := DllCall("Kernel32\GetTickCount64", "UInt64")
-            DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-            DllCall("Kernel32\GetSystemTimePreciseAsFileTime", "Ptr", fileTimePointer)
-            DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
-            pairedReadings.Push([tickCountPre, qpcPreValue := NumGet(qpcPrePointer, "Int64"), NumGet(fileTimePointer, "UInt64"), NumGet(qpcPostPointer, "Int64"), DllCall("Kernel32\GetTickCount64", "UInt64")])
-        }
-    } else {
-        while qpcPreValue < qpcLoopStopValue {
-            tickCountPre := DllCall("Kernel32\GetTickCount64", "UInt64")
-            DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-            DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", fileTimePointer)
-            DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
-            pairedReadings.Push([tickCountPre, qpcPreValue := NumGet(qpcPrePointer, "Int64"), NumGet(fileTimePointer, "UInt64"), NumGet(qpcPostPointer, "Int64"), DllCall("Kernel32\GetTickCount64", "UInt64")])
-        }
+    if originalAutoHotkeyThreadPriority = 0 {
+        DllCall("SetThreadPriority", "Ptr", currentThreadHandle, "Int", 2) ; Change to Highest.
+    }
+
+    timestampFunctionAddress := preciseFunctionAddress ? preciseFunctionAddress : getSystemTimeAsFileTimeAddress
+    getTickCount64Address    := DllCall("GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "GetTickCount64", "Ptr")
+    
+    DllCall("QueryPerformanceCounter", "Int64*", &qpcEarliestValue := 0)
+    qpcLoopIterationValue := qpcEarliestValue
+    qpcLoopStopValue      := qpcLoopIterationValue + qpcDurationTicks
+    while qpcLoopIterationValue < qpcLoopStopValue {
+        tickCountPre := DllCall(getTickCount64Address, "UInt64")
+        DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+        DllCall(timestampFunctionAddress, "Ptr", fileTimePointer)
+        DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+        pairedReadings.Push([tickCountPre, NumGet(qpcPrePointer, "Int64"), NumGet(fileTimePointer, "UInt64"), qpcLoopIterationValue := NumGet(qpcPostPointer, "Int64"), DllCall(getTickCount64Address, "UInt64")])
     }
 
     if originalAutoHotkeyThreadPriority = 0 {
-        DllCall("SetThreadPriority", "Ptr", originalAutoHotkeyThreadHandle, "Int", 0) ; Change to Normal.
+        DllCall("SetThreadPriority", "Ptr", currentThreadHandle, "Int", 0) ; Change to Normal.
     }
 
-    result["Number of Readings"]   := pairedReadings.Length
-    result["QPC Earliest Reading"] := pairedReadings[1][2]
-    result["QPC Latest Reading"]   := pairedReadings[-1][4]
+    result := Map(
+        "Duration in Milliseconds", durationInMilliseconds,
+        "Number of Readings", pairedReadings.Length,
+        "QPC Earliest Reading", qpcEarliestValue,
+        "QPC Latest Reading", pairedReadings[-1][4]
+    )
 
     structuredPairedReadings := []
     for pairedReading in pairedReadings {
-        structuredPairReading := Map(
+        structuredPairedReading := Map(
             "Tick Count Pre",                 pairedReading[1],
             "Query Performance Counter Pre",  pairedReading[2],
             "Timestamp",                      pairedReading[3],
@@ -440,16 +403,27 @@ TelemetryTimestamp(durationInMilliseconds) {
             "Tick Count Post",                pairedReading[5]
         )
 
-        structuredPairReading["Query Performance Counter Delta"] := structuredPairReading["Query Performance Counter Post"] - structuredPairReading["Query Performance Counter Pre"]
-        structuredPairReading["Tick Count Delta"]                := structuredPairReading["Tick Count Post"] - structuredPairReading["Tick Count Pre"]
+        structuredPairedReading["Query Performance Counter Delta"] := structuredPairedReading["Query Performance Counter Post"] - structuredPairedReading["Query Performance Counter Pre"]
+        structuredPairedReading["Tick Count Delta"]                := structuredPairedReading["Tick Count Post"] - structuredPairedReading["Tick Count Pre"]
 
-        structuredPairedReadings.Push(structuredPairReading)
+        structuredPairedReadings.Push(structuredPairedReading)
     }
 
     bestPairedReading := unset
+    previousTimestamp := structuredPairedReadings[1]["Timestamp"]
+
     for structuredPairedReading in structuredPairedReadings {
-        if structuredPairedReading["Tick Count Delta"] = 0 {
-            continue
+        if preciseFunctionAddress {
+            if structuredPairedReading["Tick Count Delta"] = 0 {
+                continue
+            }
+        } else {
+            currentTimestamp := structuredPairedReading["Timestamp"]
+            if currentTimestamp = previousTimestamp {
+                continue
+            }
+
+            previousTimestamp := currentTimestamp
         }
 
         if !IsSet(bestPairedReading) {
@@ -472,7 +446,7 @@ TelemetryTimestamp(durationInMilliseconds) {
     }
 
     NumPut("UInt64", bestPairedReading["Timestamp"], fileTimePointer)
-    DllCall("Kernel32\FileTimeToSystemTime", "Ptr", fileTimePointer, "Ptr", systemTimeBuffer.Ptr, "Int")
+    DllCall("FileTimeToSystemTime", "Ptr", fileTimePointer, "Ptr", systemTimeBuffer.Ptr)
 
     year        := NumGet(systemTimeBuffer,  0, "UShort")
     month       := NumGet(systemTimeBuffer,  2, "UShort")
@@ -486,13 +460,12 @@ TelemetryTimestamp(durationInMilliseconds) {
     result["Tick Count Pre"]          := bestPairedReading["Tick Count Pre"]
     result["QPC Pre Timestamp"]       := bestPairedReading["Query Performance Counter Pre"]
     result["QPC Post Timestamp"]      := bestPairedReading["Query Performance Counter Post"]
-    result["QPC Delta Timestamp"]     := bestPairedReading["Query Performance Counter Delta"]
-    result["QPC Midpoint Timestamp"]  := result["QPC Pre Timestamp"] + (result["QPC Delta Timestamp"] // 2)
+    result["QPC Pre-Post Delta"]      := bestPairedReading["Query Performance Counter Delta"]
+    result["QPC Midpoint Timestamp"]  := result["QPC Pre Timestamp"] + (result["QPC Pre-Post Delta"] // 2)
     result["UTC Timestamp File Time"] := bestPairedReading["Timestamp"]
     result["UTC Timestamp Integer"]   := Format("{:04}{:02}{:02}{:02}{:02}{:02}{:03}", year, month, day, hour, minute, second, millisecond) + 0
     if preciseFunctionAddress {
-        fileTimeTicks     := NumGet(fileTimePointer, "Int64")
-        ticksWithinSecond := Mod(fileTimeTicks, 10000000)
+        ticksWithinSecond := Mod(bestPairedReading["Timestamp"], 10000000)
         microsecond       := ticksWithinSecond // 10
 
         result["UTC Timestamp Precise"] := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:06}", year, month, day, hour, minute, second, microsecond)
@@ -513,16 +486,16 @@ AdjustTimestampByTimeAmount(isoTimestamp, timeUnit, time) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    static timeUnitWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}"', "Days", "Hours", "Minutes", "Seconds", "Milliseconds", "Microseconds")
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        timeUnitWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}"', "Days", "Hours", "Minutes", "Seconds", "Milliseconds", "Microseconds")
         RegisterMethod("isoTimestamp As String [Constraint: ISO Date Time], timeUnit As String [Whitelist: " . timeUnitWhitelist . "], time as Integer", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [isoTimestamp, timeUnit, time])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [isoTimestamp, timeUnit, time])
 
     subseconds         := ""
     isoTimestampLength := StrLen(isoTimestamp)
@@ -589,11 +562,11 @@ AdjustTimestampByTimeAmount(isoTimestamp, timeUnit, time) {
     adjustedIsoDateTime := DateAdd(RegExReplace(isoTimestamp, "\D"), time, timeUnit)
 
     if adjustedIsoDateTime = "" {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Resulting timestamp is outside the supported range of 1601-01-01 00:00:00 through 30827-12-31 23:59:59.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Resulting timestamp is outside the supported range of 1601-01-01 00:00:00 through 30827-12-31 23:59:59.")
     }
 
     if (adjustedIsoDateTime + 0) > 99991231235959 {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Resulting timestamp is higher than 9999-12-31 23:59:59.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Resulting timestamp is higher than 9999-12-31 23:59:59.")
     }
 
     adjustedIsoDateTime := FormatTime(adjustedIsoDateTime, "yyyy-MM-dd HH:mm:ss") . subseconds
@@ -607,15 +580,15 @@ ConvertIntegerToUtcTimestamp(integerValue) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("integerValue As Integer [Constraint: Integer UTC Timestamp]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [integerValue])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [integerValue])
 
     integerValueText       := integerValue . ""
     integerValueTextLength := StrLen(integerValueText)
@@ -634,7 +607,7 @@ ConvertIntegerToUtcTimestamp(integerValue) {
 
     validation := ValidateDataUsingConstraint(utcTimestamp, "String", "ISO Date Time")
     if validation != "" {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Integer UTC Timestamp converted to " . validation)
+        LogOperationFailed(operationTrace, A_LineNumber, "Integer UTC Timestamp converted to " . validation)
     }
 
     return utcTimestamp
@@ -646,15 +619,15 @@ ConvertLocalTimestampToUtcTimestampUsingTimeZoneKey(localTimestamp, timeZoneKeyN
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("localTimestamp As String [Constraint: ISO Date Time], timeZoneKeyName As String", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [localTimestamp, timeZoneKeyName])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [localTimestamp, timeZoneKeyName])
 
     localTimestampLength := StrLen(localTimestamp)
     if localTimestampLength = 26 {
@@ -704,7 +677,7 @@ ConvertLocalTimestampToUtcTimestampUsingTimeZoneKey(localTimestamp, timeZoneKeyN
 
     convertedLocalTimeToUtcSuccessfully := DllCall("Kernel32\TzSpecificLocalTimeToSystemTimeEx", "Ptr", dynamicTimeZoneInformationBuffer.Ptr, "Ptr", localSystemTimeBuffer.Ptr, "Ptr", utcSystemTimeBuffer.Ptr, "Int")
     if !convertedLocalTimeToUtcSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to convert local timestamp to UTC. [Kernel32\TzSpecificLocalTimeToSystemTimeEx, Error: " A_LastError "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert local timestamp to UTC. [Kernel32\TzSpecificLocalTimeToSystemTimeEx, Error: " A_LastError "]")
     }
 
     year         := NumGet(utcSystemTimeBuffer, 0,  "UShort")
@@ -731,18 +704,18 @@ ConvertUnixTimeToUtcTimestamp(unixSeconds) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("unixSeconds As Integer", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [unixSeconds])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [unixSeconds])
 
     if unixSeconds < -11644473600 {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Unix Seconds predates 1601-01-01 UTC and cannot be represented as FILETIME: " . unixSeconds)
+        LogOperationFailed(operationTrace, A_LineNumber, "Unix Seconds predates 1601-01-01 UTC and cannot be represented as FILETIME: " . unixSeconds)
     }
 
     fileTimeTicks := (unixSeconds + 11644473600) * 10000000
@@ -753,7 +726,7 @@ ConvertUnixTimeToUtcTimestamp(unixSeconds) {
     static systemTimeBuffer := Buffer(16, 0)
     convertedSuccessfully := DllCall("Kernel32\FileTimeToSystemTime", "Ptr", fileTimeBuffer.Ptr, "Ptr", systemTimeBuffer.Ptr, "Int")
     if !convertedSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to convert a file time to system time format. [Kernel32\FileTimeToSystemTime" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert a file time to system time format. [Kernel32\FileTimeToSystemTime" . ", System Error Code: " . A_LastError . "]")
     }
 
     year   := NumGet(systemTimeBuffer,  0, "UShort")
@@ -774,15 +747,15 @@ ConvertUtcTimestampToInteger(utcTimestamp) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("utcTimestamp As String [Constraint: ISO Date Time]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [utcTimestamp])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [utcTimestamp])
 
     utcTimestampLength := StrLen(utcTimestamp)
     if utcTimestampLength = 26 {
@@ -800,15 +773,15 @@ ConvertUtcTimestampToLocalTimestampUsingTimeZoneKey(utcTimestamp, timeZoneKeyNam
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("utcTimestamp As String [Constraint: ISO Date Time], timeZoneKeyName As String", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [utcTimestamp, timeZoneKeyName])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [utcTimestamp, timeZoneKeyName])
 
     utcTimestampLength := StrLen(utcTimestamp)
     if utcTimestampLength = 26 {
@@ -861,7 +834,7 @@ ConvertUtcTimestampToLocalTimestampUsingTimeZoneKey(utcTimestamp, timeZoneKeyNam
 
     convertedUtcToLocalSuccessfully := DllCall("Kernel32\SystemTimeToTzSpecificLocalTimeEx", "Ptr", dynamicTimeZoneInformationBuffer.Ptr, "Ptr", utcSystemTimeBuffer.Ptr, "Ptr", localSystemTimeBuffer.Ptr, "Int")
     if !convertedUtcToLocalSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to convert UTC timestamp to local timestamp. [Kernel32\SystemTimeToTzSpecificLocalTimeEx, Error: " A_LastError "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert UTC timestamp to local timestamp. [Kernel32\SystemTimeToTzSpecificLocalTimeEx, Error: " A_LastError "]")
     }
 
     year         := NumGet(localSystemTimeBuffer, 0,  "UShort")
@@ -888,16 +861,16 @@ ExtractTrailingDateAsIso(inputValue, dateOrder) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    static dateOrderWhitelist := Format('"{1}", "{2}", "{3}"', "Day-Month-Year", "Month-Day-Year", "Year-Month-Day")
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        dateOrderWhitelist := Format('"{1}", "{2}", "{3}"', "Day-Month-Year", "Month-Day-Year", "Year-Month-Day")
         RegisterMethod("inputValue As String, dateOrder As String [Whitelist: " . dateOrderWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [inputValue, dateOrder])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [inputValue, dateOrder])
 
     isoDate         := ""
     lastMatch       := unset
@@ -988,16 +961,16 @@ GetDirectoryTimeAsTimestamp(directoryPath, timeType) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    static timeTypeWhitelist := Format('"{1}", "{2}", "{3}"', "Accessed", "Created", "Modified")
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        timeTypeWhitelist := Format('"{1}", "{2}", "{3}"', "Accessed", "Created", "Modified")
         RegisterMethod("directoryPath As String [Constraint: Directory], timeType As String [Whitelist: " . timeTypeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath, timeType])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath, timeType])
 
     directoryPath := RTrim(directoryPath, "\")
 
@@ -1010,14 +983,14 @@ GetDirectoryTimeAsTimestamp(directoryPath, timeType) {
 
     directoryHandle := DllCall("Kernel32\CreateFileW", "WStr", directoryPath, "UInt", 0x80000000, "UInt", 0x1, "Ptr", 0, "UInt", 3, "UInt", 0x02000000, "Ptr", 0, "Ptr")
     if directoryHandle = -1 {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to open directory. [Kernel32\CreateFileW" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to open directory. [Kernel32\CreateFileW" . ", System Error Code: " . A_LastError . "]")
     }
 
     fileTimesBuffer := Buffer(24, 0)
 
     retrievedDirectoryDateAndTimeSuccessfully := DllCall("Kernel32\GetFileTime", "Ptr", directoryHandle, "Ptr", fileTimesBuffer.Ptr, "Ptr", fileTimesBuffer.Ptr + 8, "Ptr", fileTimesBuffer.Ptr + 16, "Int")
     if !retrievedDirectoryDateAndTimeSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to retrieve date and time for when directory was created, last accessed and last modified. [Kernel32\GetFileTime" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve date and time for when directory was created, last accessed and last modified. [Kernel32\GetFileTime" . ", System Error Code: " . A_LastError . "]")
     }
 
     utcFileTimeBuffer := Buffer(8, 0)
@@ -1028,7 +1001,7 @@ GetDirectoryTimeAsTimestamp(directoryPath, timeType) {
 
     convertedFileTimeToSystemTimeSuccessfully := DllCall("Kernel32\FileTimeToSystemTime", "Ptr", utcFileTimeBuffer.Ptr, "Ptr", systemTimeBuffer.Ptr, "Int")
     if !convertedFileTimeToSystemTimeSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to convert file time to system time. [Kernel32\FileTimeToSystemTime" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert file time to system time. [Kernel32\FileTimeToSystemTime" . ", System Error Code: " . A_LastError . "]")
     }
 
     year   := NumGet(systemTimeBuffer, 0, "UShort")
@@ -1051,16 +1024,16 @@ GetFileTimeAsTimestamp(filePath, timeType) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    static timeTypeWhitelist := Format('"{1}", "{2}", "{3}"', "Accessed", "Created", "Modified")
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        timeTypeWhitelist := Format('"{1}", "{2}", "{3}"', "Accessed", "Created", "Modified")
         RegisterMethod("filePath As String [Constraint: Path], timeType As String [Whitelist: " . timeTypeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, timeType])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, timeType])
 
     offset := unset
     switch timeType {
@@ -1071,14 +1044,14 @@ GetFileTimeAsTimestamp(filePath, timeType) {
 
     fileHandle := DllCall("Kernel32\CreateFileW", "WStr", filePath, "UInt", 0x80000000, "UInt", 0x1, "Ptr", 0, "UInt", 3, "UInt", 0x02000000, "Ptr", 0, "Ptr")
     if fileHandle = -1 {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to open file. [Kernel32\CreateFileW" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to open file. [Kernel32\CreateFileW" . ", System Error Code: " . A_LastError . "]")
     }
 
     fileTimesBuffer := Buffer(24, 0)
 
     retrievedFileDateAndTimeSuccessfully := DllCall("Kernel32\GetFileTime", "Ptr", fileHandle, "Ptr", fileTimesBuffer.Ptr, "Ptr", fileTimesBuffer.Ptr + 8, "Ptr", fileTimesBuffer.Ptr + 16, "Int")
     if !retrievedFileDateAndTimeSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to retrieve date and time for when file was created, last accessed and last modified. [Kernel32\GetFileTime" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve date and time for when file was created, last accessed and last modified. [Kernel32\GetFileTime" . ", System Error Code: " . A_LastError . "]")
     }
 
     utcFileTimeBuffer := Buffer(8, 0)
@@ -1089,7 +1062,7 @@ GetFileTimeAsTimestamp(filePath, timeType) {
 
     convertedFileTimeToSystemTimeSuccessfully := DllCall("Kernel32\FileTimeToSystemTime", "Ptr", utcFileTimeBuffer.Ptr, "Ptr", systemTimeBuffer.Ptr, "Int")
     if !convertedFileTimeToSystemTimeSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to convert file time to system time. [Kernel32\FileTimeToSystemTime" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert file time to system time. [Kernel32\FileTimeToSystemTime" . ", System Error Code: " . A_LastError . "]")
     }
 
     year   := NumGet(systemTimeBuffer, 0, "UShort")

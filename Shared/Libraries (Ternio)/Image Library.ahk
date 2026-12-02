@@ -11,15 +11,17 @@ ConvertImagesToBase64ImageLibrary(directoryPath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("directoryPath As String [Constraint: Directory]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath], "Convert Images to Base64 Image Library (" . directoryPath . ")")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath], "Convert Images to Base64 Image Library")
+    overlayValue   := "Convert Images to Base64 Image Library (" . directoryPath . ")"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     newLine       := system["Constants"]["New Line"]
     headerCatalog := "Image Library Data Reference|Counter Reference|Display Resolution|DPI Scale|Horizontal Range|Vertical Range" . newLine
@@ -44,7 +46,7 @@ ConvertImagesToBase64ImageLibrary(directoryPath) {
     }
 
     if FileExist(imageLibraryCatalogFilePath) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Image Library Catalog (" . referenceDirectoryName . ") already exists, remove before proceeding.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Image Library Catalog (" . referenceDirectoryName . ") already exists, remove before proceeding.")
     }
 
     counter := 1
@@ -75,7 +77,7 @@ ConvertImagesToBase64ImageLibrary(directoryPath) {
         SplitPath(RTrim(actionDirectoryPath, "\/"), &actionDirectoryName)
 
         if !RegExMatch(actionDirectoryName, "^\s*(.+?)\s*\(([a-p])\)\s*$", &matchResults) {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Directory does not match format of Action Name (a...p): " . actionDirectoryName)
+            LogOperationFailed(operationTrace, A_LineNumber, "Directory does not match format of Action Name (a...p): " . actionDirectoryName)
         }
 
         actionName    := Trim(matchResults[1])
@@ -96,7 +98,7 @@ ConvertImagesToBase64ImageLibrary(directoryPath) {
 
                 if validation != "" {
                     subdirectory := StrSplit(RTrim(actionDirectoryPath, "\"), "\").Pop()
-                    LogConclusion("Failed", logConclusionData, A_LineNumber, 'File "' . A_LoopFileName . '" in subdirectory "' . subdirectory . '" has invalid range value in parenthesis after percent. ' . validation)
+                    LogOperationFailed(operationTrace, A_LineNumber, 'File "' . A_LoopFileName . '" in subdirectory "' . subdirectory . '" has invalid range value in parenthesis after percent. ' . validation)
                 }
             }
 
@@ -107,12 +109,12 @@ ConvertImagesToBase64ImageLibrary(directoryPath) {
 
             resolutionValidation := ValidateDataUsingConstraint(parts[1], "String", "Display Resolution")
             if resolutionValidation != "" {
-                LogConclusion("Failed", logConclusionData, A_LineNumber, resolutionValidation . " " . A_LoopFileName ".")
+                LogOperationFailed(operationTrace, A_LineNumber, resolutionValidation . " " . A_LoopFileName ".")
             }
 
             scaleValidation := ValidateDataUsingConstraint(parts[2], "String", "DPI Scale")
             if scaleValidation != "" {
-                LogConclusion("Failed", logConclusionData, A_LineNumber, scaleValidation . " " . A_LoopFileName ".")
+                LogOperationFailed(operationTrace, A_LineNumber, scaleValidation . " " . A_LoopFileName ".")
             }
 
             resolution := system["Constants"]["Resolution Counters"][parts[1]]
@@ -151,7 +153,7 @@ ConvertImagesToBase64ImageLibrary(directoryPath) {
         WriteTextToFile(headerData . ConvertArrayToLineSeparatedString(dataEntries), imageLibraryDataReferenceFilePath, "UTF-8-BOM", "Overwrite")
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 CreateImagesFromCatalog(imageLibraryCatalogName) {
@@ -160,15 +162,16 @@ CreateImagesFromCatalog(imageLibraryCatalogName) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("imageCatalogName As String", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [imageLibraryCatalogName], "Create Images from Catalog")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [imageLibraryCatalogName], "Create Images from Catalog")
+    operationTrace := LogOperationBegan(operationTrace)
 
     global imageRegistry
 
@@ -181,11 +184,11 @@ CreateImagesFromCatalog(imageLibraryCatalogName) {
     imageLibraryCatalogEntries   := unset
 
     if !FileExist(projectImageCatalogFilePath) && !FileExist(sharedImageCatalogFilePath) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Image Library Catalog not found: " . imageLibraryCatalogName)
+        LogOperationFailed(operationTrace, A_LineNumber, "Image Library Catalog not found: " . imageLibraryCatalogName)
     }
 
     if FileExist(projectImageCatalogFilePath) && FileExist(sharedImageCatalogFilePath) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Image Library Catalog with the same name found in both Images and Project: " . imageLibraryCatalogName)
+        LogOperationFailed(operationTrace, A_LineNumber, "Image Library Catalog with the same name found in both Images and Project: " . imageLibraryCatalogName)
     }
 
     if FileExist(projectImageCatalogFilePath) && !FileExist(sharedImageCatalogFilePath) {
@@ -224,7 +227,7 @@ CreateImagesFromCatalog(imageLibraryCatalogName) {
     }
 
     if relevantImages.Length = 0 {
-        LogConclusion("Skipped", logConclusionData)
+        LogOperationSkipped(operationTrace)
         return
     }
 
@@ -349,7 +352,7 @@ CreateImagesFromCatalog(imageLibraryCatalogName) {
         }
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 ExtractImagesFromCatalogToDirectory(imageLibraryCatalogPath, extractDirectory) {
@@ -358,15 +361,15 @@ ExtractImagesFromCatalogToDirectory(imageLibraryCatalogPath, extractDirectory) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("imageLibraryCatalogPath As String [Constraint: Path], extractDirectory As String [Constraint: Directory]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [imageLibraryCatalogPath], "Extract Images From Catalog")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [imageLibraryCatalogPath], "Extract Images From Catalog")
 
     imageLibraryCatalogHash    := GetFileHash(imageLibraryCatalogPath, "SHA-256")
     imageLibraryCatalogContent := ReadFileOnHashMatch(imageLibraryCatalogPath, imageLibraryCatalogHash)
@@ -424,7 +427,7 @@ ExtractImagesFromCatalogToDirectory(imageLibraryCatalogPath, extractDirectory) {
         }
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 ; **************************** ;
@@ -437,18 +440,18 @@ ExtractImageCoordinates(imageSearchResults) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("imageSearchResults As Map", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [imageSearchResults])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [imageSearchResults])
 
     if imageSearchResults["Success"] = false {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Image (" . imageSearchResults["Name"] . ")" . " not found in directory (" . imageSearchResults["Directory"] .
+        LogOperationFailed(operationTrace, A_LineNumber, "Image (" . imageSearchResults["Name"] . ")" . " not found in directory (" . imageSearchResults["Directory"] .
             "). Failed after " . imageSearchResults["Times Attempted"] . " attempts with " . imageSearchResults["Medium Delay"] . " milliseconds delay between each attempt.")
     }
 
@@ -463,15 +466,15 @@ GetImageDimensions(imagePath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("imagePath As String [Constraint: Path]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [imagePath])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [imagePath])
 
     static gdiPlusStartupInputSize := (A_PtrSize = 8) ? 24 : 16
     static gdiPlusStartupInputBuffer := Buffer(gdiPlusStartupInputSize, 0)
@@ -485,23 +488,23 @@ GetImageDimensions(imagePath) {
     gdiPlusStartupToken  := 0
     gdiPlusStartupResult := DllCall("GdiPlus\GdiplusStartup", "Ptr*", &gdiPlusStartupToken, "Ptr", gdiPlusStartupInputBuffer.Ptr, "Ptr", 0, "UInt")
     if gdiPlusStartupResult != 0 {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to initialize Windows GDI+. [GdiPlus\GdiplusStartup" . ", GDI+ Status Code: " . gdiPlusStartupResult . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to initialize Windows GDI+. [GdiPlus\GdiplusStartup" . ", GDI+ Status Code: " . gdiPlusStartupResult . "]")
     }
 
     gdiPlusBitmapPointer := 0
     gdiPlusCreateBitmapStatus := DllCall("GdiPlus\GdipCreateBitmapFromFile", "WStr", imagePath, "Ptr*", &gdiPlusBitmapPointer, "UInt")
     if gdiPlusCreateBitmapStatus != 0 || !gdiPlusBitmapPointer {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to create a bitmap object based on the image. [GdiPlus\GdipCreateBitmapFromFile" . ", GDI+ Status Code: " . gdiPlusCreateBitmapStatus . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to create a bitmap object based on the image. [GdiPlus\GdipCreateBitmapFromFile" . ", GDI+ Status Code: " . gdiPlusCreateBitmapStatus . "]")
     }
 
     gdiPlusGetImageWidthStatus := DllCall("GdiPlus\GdipGetImageWidth", "Ptr", gdiPlusBitmapPointer, "UInt*", &imageWidthPixels := 0, "UInt")
     if gdiPlusGetImageWidthStatus != 0 {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to get the width in pixels of the image. [GdiPlus\GdipGetImageWidth" . ", GDI+ Status Code: " . gdiPlusGetImageWidthStatus . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to get the width in pixels of the image. [GdiPlus\GdipGetImageWidth" . ", GDI+ Status Code: " . gdiPlusGetImageWidthStatus . "]")
     }
 
     gdiPlusGetImageHeightStatus := DllCall("GdiPlus\GdipGetImageHeight", "Ptr", gdiPlusBitmapPointer, "UInt*", &imageHeightPixels := 0, "UInt")
     if gdiPlusGetImageHeightStatus != 0 {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to get the height in pixels of the image. [GdiPlus\GdipGetImageHeight" . ", GDI+ Status Code: " . gdiPlusGetImageHeightStatus . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to get the height in pixels of the image. [GdiPlus\GdipGetImageHeight" . ", GDI+ Status Code: " . gdiPlusGetImageHeightStatus . "]")
     }
 
     DllCall("Gdiplus\GdipDisposeImage", "Ptr", gdiPlusBitmapPointer, "UInt")
@@ -518,15 +521,15 @@ OverrideDirectoryImageVariant(directoryName, imageName, variant, horizontalRange
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("directoryName As String, imageName As String, variant As String, horizontalRange As String [Constraint: Percent Range], verticalRange As String [Constraint: Percent Range]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryName, imageName, variant, horizontalRange, verticalRange])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryName, imageName, variant, horizontalRange, verticalRange])
 
     global imageRegistry
 
@@ -535,11 +538,11 @@ OverrideDirectoryImageVariant(directoryName, imageName, variant, horizontalRange
     static screenHeight := displayResolution[2] + 0
 
     if !imageRegistry.Has(directoryName) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Directory name for image not found: " . directoryName)
+        LogOperationFailed(operationTrace, A_LineNumber, "Directory name for image not found: " . directoryName)
     }
 
     if !imageRegistry[directoryName].Has(imageName) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Image name not found: " . imageName)
+        LogOperationFailed(operationTrace, A_LineNumber, "Image name not found: " . imageName)
     }
 
     variant := StrLower(variant)
@@ -551,7 +554,7 @@ OverrideDirectoryImageVariant(directoryName, imageName, variant, horizontalRange
     }
 
     if !variantFound {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Variant not found: " . variant)
+        LogOperationFailed(operationTrace, A_LineNumber, "Variant not found: " . variant)
     }
 
     horizontalRange      := StrReplace(horizontalRange, ",", ".")
@@ -584,9 +587,9 @@ SearchForDirectoryImage(directoryName, imageName, timesToAttempt := 60, variant 
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -594,18 +597,18 @@ SearchForDirectoryImage(directoryName, imageName, timesToAttempt := 60, variant 
             "Medium Delay", Map("Default", 1000, "Floor", 100, "Ceiling", 10000)
         ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryName, imageName, timesToAttempt, variant])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryName, imageName, timesToAttempt, variant])
 
     settings := methodRegistry[methodName]["Settings"]
 
     mediumDelay := settings["Medium Delay"]["Value"]
 
     if !imageRegistry.Has(directoryName) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Directory name for image not found: " . directoryName)
+        LogOperationFailed(operationTrace, A_LineNumber, "Directory name for image not found: " . directoryName)
     }
 
     if !imageRegistry[directoryName].Has(imageName) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Image name not found: " . imageName)
+        LogOperationFailed(operationTrace, A_LineNumber, "Image name not found: " . imageName)
     }
 
     if timesToAttempt = 0 {
@@ -622,7 +625,7 @@ SearchForDirectoryImage(directoryName, imageName, timesToAttempt := 60, variant 
         }
 
         if !variantFound {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Variant not found: " . variant)
+            LogOperationFailed(operationTrace, A_LineNumber, "Variant not found: " . variant)
         }
     }
 

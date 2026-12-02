@@ -28,10 +28,10 @@ global overlay := Map(
     "Lines", Map(),
     "Order", [],
     "Status", Map(
-        "Beginning", "... Beginning " . "▶️",
-        "Skipped",   "... Skipped " .   "➡️",
+        "Began",     "... Began " .     "▶️",
         "Completed", "... Completed " . "✔️",
-        "Failed",    "... Failed " .    "✖️"
+        "Failed",    "... Failed " .    "✖️",
+        "Skipped",   "... Skipped " .   "➡️"
     )
 )
 global symbolLedger := Map(
@@ -75,6 +75,10 @@ global system := Map(
     "Telemetry", Map()
 )
 global logToFile := false
+global qpcIntermissionThreshold := 0
+global kernel32ModuleHandle := DllCall("GetModuleHandle", "Str", "Kernel32", "Ptr")
+global queryPerformanceCounterAddress := DllCall("GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "QueryPerformanceCounter", "Ptr")
+global getSystemTimeAsFileTimeAddress := DllCall("GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "GetSystemTimePreciseAsFileTime", "Ptr") || DllCall("GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "GetSystemTimeAsFileTime", "Ptr")
 
 ActivateWindow(windowSearchResults, maximizeWindow := false) {
     static timingBuffer     := Buffer(24, 0)
@@ -82,9 +86,9 @@ ActivateWindow(windowSearchResults, maximizeWindow := false) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -93,7 +97,8 @@ ActivateWindow(windowSearchResults, maximizeWindow := false) {
             "Short Delay", Map("Default", 128, "Floor", 64, "Ceiling", 1280)
         ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [windowSearchResults, maximizeWindow], "Activate Window")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [windowSearchResults, maximizeWindow], "Activate Window")
+    operationTrace := LogOperationBegan(operationTrace)
 
     settings := methodRegistry[methodName]["Settings"]
 
@@ -110,7 +115,7 @@ ActivateWindow(windowSearchResults, maximizeWindow := false) {
             errorMessage := windowSearchResults["Custom Error Message"]
         }
 
-        LogConclusion("Failed", logConclusionData, A_LineNumber, errorMessage)
+        LogOperationFailed(operationTrace, A_LineNumber, errorMessage)
     }
 
     Loop 10 {
@@ -125,14 +130,14 @@ ActivateWindow(windowSearchResults, maximizeWindow := false) {
             break
         } catch {
             if A_Index = 10 {
-                LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to activate window after trying for " . totalSleep . " milliseconds. " . windowSearchTerm)
+                LogOperationFailed(operationTrace, A_LineNumber, "Failed to activate window after trying for " . totalSleep . " milliseconds. " . windowSearchTerm)
             }
         }
     }
 
     matchingWindowFound := WinWaitActive(windowSearchResults["Window Title"], , secondsToAttempt)
     if !matchingWindowFound {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to activate window after waiting for " . secondsToAttempt . " seconds. " . windowSearchTerm)
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to activate window after waiting for " . secondsToAttempt . " seconds. " . windowSearchTerm)
     }
 
     if maximizeWindow {
@@ -140,9 +145,9 @@ ActivateWindow(windowSearchResults, maximizeWindow := false) {
         Sleep(shortDelay)
     }
 
-    logConclusionData["Context"] := windowSearchTerm
+    operationTrace["Context"] := windowSearchTerm
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 BuildSpreadsheetOperationsTemplate(release) {
@@ -151,19 +156,21 @@ BuildSpreadsheetOperationsTemplate(release) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("release As String [Constraint: Spreadsheet Operations Template]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [release], "Build Spreadsheet Operations Template (" . release . ")")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [release], "Build Spreadsheet Operations Template")
+    overlayValue   := "Build Spreadsheet Operations Template (" . release . ")"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     applicationName := "Excel"
     if !(applicationRegistry.Has(applicationName) && applicationRegistry[applicationName]["Installed"]) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "The application " . applicationName . " is not available.")
+        LogOperationFailed(operationTrace, A_LineNumber, "The application " . applicationName . " is not available.")
     }
 
     versionManifestPath := system["Directories"]["Spreadsheet Operations Template"] . "Version Manifest.ini"
@@ -188,7 +195,7 @@ BuildSpreadsheetOperationsTemplate(release) {
         }
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
     return spreadsheetOperationsTemplate
 }
 
@@ -198,14 +205,14 @@ PasteText(text, commentPrefix := "") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    static commentPrefixWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}"', "'", "--", "#", "%", "//", ";")
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("text As String, commentPrefix As String [Optional] [Whitelist: " . commentPrefixWhitelist . "]", methodName, A_LineFile, A_LineNumber + 7, Map(
+        commentPrefixWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}"', "'", "--", "#", "%", "//", ";")
+        RegisterMethod("text As String, commentPrefix As String [Optional] [Whitelist: " . commentPrefixWhitelist . "]", methodName, A_LineFile, A_LineNumber + 8, Map(
             "Max Attempts", Map("Default", 4, "Floor", 1, "Ceiling", 16, "Delta", 1),
             "Clipboard Timeout in Seconds", Map("Default", 4, "Floor", 1, "Ceiling", 16, "Delta", 1),
             "Short Delay", Map("Default", 192, "Floor", 64, "Ceiling", 1024, "Delta", 24),
@@ -213,7 +220,8 @@ PasteText(text, commentPrefix := "") {
             "Use Navigation Keys to Select All", Map("Default", 0, "Floor", 0, "Ceiling", 1, "Delta", 1)
         ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [text, commentPrefix], "Paste Text")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [text, commentPrefix], "Paste Text")
+    operationTrace := LogOperationBegan(operationTrace)
 
     newLine := system["Constants"]["New Line"]
 
@@ -242,7 +250,7 @@ PasteText(text, commentPrefix := "") {
             shortDelay  := shortDelay + (attempts * methodRegistry[methodName]["Settings"]["Short Delay"]["Delta"])
             mediumDelay := mediumDelay + (attempts * methodRegistry[methodName]["Settings"]["Medium Delay"]["Delta"])
 
-            logConclusionData["Context"] := "Failed on attempt " . attempts . " of " . maxAttempts . ". Clipboard Timeout in Seconds was " . clipboardTimeoutInSeconds .
+            operationTrace["Context"] := "Failed on attempt " . attempts . " of " . maxAttempts . ". Clipboard Timeout in Seconds was " . clipboardTimeoutInSeconds .
                 ". Short delay was " . shortDelay . " milliseconds. Medium delay was " . mediumDelay . " milliseconds."
 
             IncreaseMethodSetting("KeyboardShortcut", "Tiny Delay")
@@ -380,7 +388,7 @@ PasteText(text, commentPrefix := "") {
 
         loopWasSuccessful := true
         if attempts >= 2 {
-            logConclusionData["Context"] := "Succeeded on attempt " . attempts . " of " . maxAttempts . ". Clipboard Timeout in Seconds is " . clipboardTimeoutInSeconds .
+            operationTrace["Context"] := "Succeeded on attempt " . attempts . " of " . maxAttempts . ". Clipboard Timeout in Seconds is " . clipboardTimeoutInSeconds .
                 ". Short delay is " . shortDelay . " milliseconds. Medium delay is " . mediumDelay . " milliseconds."
 
             IncreaseMethodSetting(methodName, "Short Delay")
@@ -391,12 +399,12 @@ PasteText(text, commentPrefix := "") {
     }
 
     if !loopWasSuccessful {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to paste text in " . maxAttempts . " attempts.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to paste text in " . maxAttempts . " attempts.")
     }
 
     Sleep(shortDelay)
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 PerformMouseActionAtCoordinates(mouseAction, coordinatePair) {
@@ -405,17 +413,18 @@ PerformMouseActionAtCoordinates(mouseAction, coordinatePair) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    static mouseActionWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}", "{7}", "{8}"', "Double", "Left", "Middle", "Move", "Move Smooth", "Right", "Wheel Down", "Wheel Up")
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        mouseActionWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}", "{7}", "{8}"', "Double", "Left", "Middle", "Move", "Move Smooth", "Right", "Wheel Down", "Wheel Up")
         RegisterMethod("mouseAction As String [Whitelist: " . mouseActionWhitelist . "], coordinatePair As String [Constraint: Coordinate Pair]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [mouseAction, coordinatePair],
-        "Perform Mouse Action at Coordinates (" . mouseAction . " @ " . coordinatePair . ")")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [mouseAction, coordinatePair], "Perform Mouse Action at Coordinates")
+    overlayValue   := "Perform Mouse Action at Coordinates (" . mouseAction . " @ " . coordinatePair . ")"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     coordinates := StrSplit(coordinatePair, "x")
     x := coordinates[1] + 0
@@ -458,7 +467,7 @@ PerformMouseActionAtCoordinates(mouseAction, coordinatePair) {
         OverlayChangeVisibility()
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 PerformMouseDragBetweenCoordinates(startCoordinatePair, endCoordinatePair, mouseButton := "Left", modifierKeys := "") {
@@ -467,18 +476,19 @@ PerformMouseDragBetweenCoordinates(startCoordinatePair, endCoordinatePair, mouse
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    static mouseActionWhitelist := Format('"{1}", "{2}"', "Left", "Right")
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        mouseActionWhitelist := Format('"{1}", "{2}"', "Left", "Right")
         RegisterMethod("startCoordinatePair As String [Constraint: Coordinate Pair], endCoordinatePair As String [Constraint: Coordinate Pair], mouseButton As String [Whitelist: " . mouseActionWhitelist . "], modifierKeys As String [Optional]",
             A_ThisFunc, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [startCoordinatePair, endCoordinatePair, mouseButton, modifierKeys],
-        "PerformMouseDrag (" . mouseButton . ", " . startCoordinatePair . " to " . endCoordinatePair . ")")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [startCoordinatePair, endCoordinatePair, mouseButton, modifierKeys], "Perform Mouse Drag Between Coordinates")
+    overlayValue   := "Perform Mouse Drag Between Coordinates (" . mouseButton . ", " . startCoordinatePair . " to " . endCoordinatePair . ")"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     modeBeforeAction := A_CoordModeMouse
     CoordMode("Mouse", "Screen")
@@ -526,7 +536,7 @@ PerformMouseDragBetweenCoordinates(startCoordinatePair, endCoordinatePair, mouse
                 case "rwin", "rightwin", "winright":
                     canonical := "RWin"
                 default:
-                    LogConclusion("Failed", logConclusionData, A_LineNumber, "Unsupported modifier: " . rawToken)
+                    LogOperationFailed(operationTrace, A_LineNumber, "Unsupported modifier: " . rawToken)
             }
 
 
@@ -555,7 +565,7 @@ PerformMouseDragBetweenCoordinates(startCoordinatePair, endCoordinatePair, mouse
 
     CoordMode("Mouse", modeBeforeAction)
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 ValidateConfiguration(configuration) {
@@ -564,179 +574,183 @@ ValidateConfiguration(configuration) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("configuration As Map", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [configuration], "Validate Configuration")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [configuration], "Validate Configuration")
+    operationTrace := LogOperationBegan(operationTrace)
 
-    rootEntries := Map(
-        "Application Whitelist",                       Map("Data Type", "Array"),
-        "Application Executable Directory Candidates", Map("Data Type", "Array"),
-        "Application Base Directories",                Map("Data Type", "Array"),
-        "Settings",                                    Map("Data Type", "Map"),
-        "Execution Log",                               Map("Data Type", "Map"),
-        "Run Telemetry",                               Map("Data Type", "Map")
+    if Type(configuration) != "Map" {
+        LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root did not return the data type of Map.")
+    }
+
+    rootContracts := Map(
+        "Application Whitelist",                       ParseDataContract("Array"),
+        "Application Executable Directory Candidates", ParseDataContract("Array"),
+        "Application Base Directories",                ParseDataContract("Array"),
+        "Settings",                                    ParseDataContract("Map"),
+        "Execution Log",                               ParseDataContract("Map"),
+        "Run Telemetry",                               ParseDataContract("Map")
     )
 
-    for rootEntryName, rootEntry in rootEntries {
-        if !configuration.Has(rootEntryName) {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Root missing " . rootEntryName . ".")
+    settingContracts := Map(
+        "Logging Mode",         ParseDataContract('String [Constraint: Single Line] [Whitelist: "All", "Failures Only", "Off"]'),
+        "Termination Action",   ParseDataContract('String [Constraint: Single Line] [Whitelist: "Exit Application", "Make Overlay Opaque and Wait for Escape"]'),
+        "Image Variant Preset", ParseDataContract('String [Constraint: Single Line] [Whitelist: "Heroes", "Middle-earth", "NATO Phonetic Alphabet"]'),
+        "Computer Alias",       ParseDataContract("String [Optional] [Constraint: Filename]"),
+        "Advanced Mode",        ParseDataContract("Integer [Constraint: Boolean]")
+    )
+
+    applicationWhitelistItemContract := ParseDataContract("String [Constraint: Application Name]")
+    applicationBaseDirectoryContract := ParseDataContract("String [Constraint: Valid Directory]")
+    booleanFlagContract              := ParseDataContract("Integer [Constraint: Boolean]")
+
+    candidateElementContracts := [
+        Map("Field Name", "Name",       "Contract", ParseDataContract("String [Constraint: Application Name]")),
+        Map("Field Name", "Executable", "Contract", ParseDataContract("String")),
+        Map("Field Name", "Directory",  "Contract", ParseDataContract("String"))
+    ]
+
+    executionLogEntries := Map()
+    for entry in [
+        "Project Name", "Library Release", "AutoHotkey Version", "Project Hash", "Application Library Hash", "Base Library Hash", "Chrono Library Hash", "File Library Hash", "Image Library Hash", "Logging Library Hash",
+        "Operating System", "Windows Installation Date", "Computer Name", "Computer Alias", "Username", "Time Zone Key Name", "Time Zone UTC Offset", "QPC Frequency", "Country or Region", "Display Language",
+        "Regional Format", "Input Language", "Keyboard Layout", "Motherboard", "BIOS", "CPU", "Memory Size and Type", "System Disk", "System Disk Total Bytes", "System Disk Windows Total Size",
+        "Display GPU", "Monitor", "Monitor Count", "Display Resolution", "Refresh Rate", "DPI Scale", "Color Mode", "Timeout Before Lock"
+    ] {
+        executionLogEntries[entry] := true
+    }
+
+    runTelemetryEntries := Map()
+    for entry in [
+        "Run Telemetry Order", "Operation Log Line Number", "Duration in Milliseconds", "Number of Readings", "QPC Earliest Reading", "QPC Latest Reading", "QPC Pre Timestamp", "QPC Post Timestamp", "QPC Pre-Post Delta", "QPC Midpoint Timestamp",
+        "Tick Count", "Tick Count Pre", "UTC Timestamp File Time", "UTC Timestamp Precise", "Computer Uptime in Seconds", "Session Uptime in Seconds", "Commit Total Bytes", "Commit Limit Bytes", "Commit Peak Bytes", "Commit Used Percent",
+        "Kernel Total Bytes", "Kernel Paged Bytes", "Kernel Nonpaged Bytes", "Physical Used Bytes", "Physical Total Bytes", "Physical Used Percent", "System Cache Bytes", "System Handle Count", "System Process Count", "System Thread Count",
+        "System Disk Free Bytes", "System Disk Windows Free Size"
+    ] {
+        runTelemetryEntries[entry] := true
+    }
+
+    for rootFieldName in configuration {
+        if !rootContracts.Has(rootFieldName) {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root contains unrecognized entry " . rootFieldName . ".")
+        }
+    }
+
+    for rootFieldName, rootContract in rootContracts {
+        if !configuration.Has(rootFieldName) {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root missing " . rootFieldName . ".")
         }
 
-        if rootEntry["Data Type"] != Type(configuration[rootEntryName]) {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Root for " . rootEntryName . " did not return the data type of " . rootEntry["Data Type"] . ".")
+        validation := ValidateValueAgainstContract(configuration[rootFieldName], rootContract)
+        if validation != "" {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root for " . rootFieldName . " " . validation)
         }
     }
 
     for index, applicationWhitelist in configuration["Application Whitelist"] {
-        if Type(applicationWhitelist) != "String" {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Root entry for Application Whitelist #" . index . " did not return the data type of String.")
-        }
-
-        validation := ValidateDataUsingConstraint(applicationWhitelist, "String", "Application Name")
+        validation := ValidateValueAgainstContract(applicationWhitelist, applicationWhitelistItemContract)
         if validation != "" {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Root entry for Application Whitelist #" . index . " does not exist (" . applicationWhitelist . ").")
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root entry for Application Whitelist #" . index . " " . validation)
         }
     }
 
     for index, applicationExecutableDirectoryCandidate in configuration["Application Executable Directory Candidates"] {
         if Type(applicationExecutableDirectoryCandidate) != "Array" {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Root entry for Application Executable Directory Candidate #" . index . " did not return the data type of Array.")
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root entry for Application Executable Directory Candidate #" . index . " did not return the data type of Array.")
         }
 
         if applicationExecutableDirectoryCandidate.Length != 3 {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Root entry for Application Executable Directory Candidate #" . index . " did not have the expected three elements.")
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root entry for Application Executable Directory Candidate #" . index . " did not have the expected three elements.")
         }
 
-        applicationExecutableDirectoryCandidateMap := Map(
-            "Name",       applicationExecutableDirectoryCandidate[1],
-            "Executable", applicationExecutableDirectoryCandidate[2],
-            "Directory",  applicationExecutableDirectoryCandidate[3]
-        )
-
-        if Type(applicationExecutableDirectoryCandidateMap["Name"]) != "String" {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Root entry for Application Executable Directory Candidate #" . index . " and Name did not return the data type of String.")
-        }
-
-         if Type(applicationExecutableDirectoryCandidateMap["Executable"]) != "String" {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Root entry for Application Executable Directory Candidate #" . index . " and Executable did not return the data type of String.")
-        }
-
-        if Type(applicationExecutableDirectoryCandidateMap["Directory"]) != "String" {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Root entry for Application Executable Directory Candidate #" . index . " and Directory did not return the data type of String.")
-        }
-
-        validation := ValidateDataUsingConstraint(applicationExecutableDirectoryCandidateMap["Name"], "String", "Application Name")
-        if validation != "" {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Root entry for Application Executable Directory Candidate #" . index . " does not exist (" . applicationExecutableDirectoryCandidateMap["Name"] . ").")
+        for elementIndex, candidateElement in candidateElementContracts {
+            validation := ValidateValueAgainstContract(applicationExecutableDirectoryCandidate[elementIndex], candidateElement["Contract"])
+            if validation != "" {
+                LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root entry for Application Executable Directory Candidate #" . index . " and " . candidateElement["Field Name"] . " " . validation)
+            }
         }
     }
 
     for index, applicationBaseDirectory in configuration["Application Base Directories"] {
-        if Type(applicationBaseDirectory) != "String" {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Root entry for Application Base Directory #" . index . " did not return the data type of String.")
-        }
-
-        validation := ValidateDataUsingConstraint(applicationBaseDirectory, "String", "Valid Directory")
+        validation := ValidateValueAgainstContract(applicationBaseDirectory, applicationBaseDirectoryContract)
         if validation != "" {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Root entry for Application Base Directory #" . index . " is not a Valid Directory (" . applicationBaseDirectory . ")")
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root entry for Application Base Directory #" . index . " " . validation)
         }
     }
 
-    subSettings := Map(
-        "Logging Mode",         Map("Data Type", "String", "Constraint", "Single Line"),
-        "Termination Action",   Map("Data Type", "String", "Constraint", "Single Line"),
-        "Image Variant Preset", Map("Data Type", "String", "Constraint", "Single Line"),
-        "Computer Alias",       Map("Data Type", "String", "Constraint", "Filename"),
-        "Advanced Mode",        Map("Data Type", "Integer", "Constraint", "Boolean")
-    )
+    settings := configuration["Settings"]
 
-    for subSettingName, subSetting in subSettings {
-        if !configuration["Settings"].Has(subSettingName) {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Settings missing " . subSettingName . ".")
+    for settingFieldName in settings {
+        if !settingContracts.Has(settingFieldName) {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Settings contains unrecognized entry " . settingFieldName . ".")
         }
+    }
 
-        validation := ValidateDataUsingConstraint(configuration["Settings"][subSettingName], subSetting["Data Type"])
-        if validation != "" {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Settings for " . subSettingName . " did not return the data type of " . subSetting["Data Type"] . ".")
-        }
-
-        if subSetting.Has("Constraint") {
-            if subSetting["Data Type"] = "String" && configuration["Settings"][subSettingName] = "" {
-                continue
+    for settingFieldName, settingContract in settingContracts {
+        if !settings.Has(settingFieldName) {
+            if settingContract["Optional"] = "" {
+                LogOperationFailed(operationTrace, A_LineNumber, "Configuration Settings missing " . settingFieldName . ".")
             }
 
-            validation := ValidateDataUsingConstraint(configuration["Settings"][subSettingName], subSetting["Data Type"], subSetting["Constraint"])
-            if validation != "" {
-                LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Settings entry for " . subSettingName . " failed validation. " . validation)
-            }
+            continue
+        }
+
+        validation := ValidateValueAgainstContract(settings[settingFieldName], settingContract)
+        if validation != "" {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Settings entry for " . settingFieldName . " " . validation)
         }
     }
 
-    if configuration["Settings"]["Logging Mode"] !== "All" && configuration["Settings"]["Logging Mode"] !== "Failures Only" && configuration["Settings"]["Logging Mode"] !== "Off" {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Settings entry for Logging Mode failed validation. Only three values are allowed: All, Failures Only or Off.")
+    executionLog := configuration["Execution Log"]
+    for executionLogEntry in executionLog {
+        if !executionLogEntries.Has(executionLogEntry) {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Execution Log contains unrecognized entry " . executionLogEntry . ".")
+        }
     }
-
-    if configuration["Settings"]["Termination Action"] !== "Exit Application" && configuration["Settings"]["Termination Action"] !== "Make Overlay Opaque and Wait for Escape" {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Settings entry for Termination Action failed validation. Only two values are allowed: Exit Application or Make Overlay Opaque and Wait for Escape.")
-    }
-
-    if configuration["Settings"]["Image Variant Preset"] !== "Heroes" && configuration["Settings"]["Image Variant Preset"] !== "Middle-earth" && configuration["Settings"]["Image Variant Preset"] !== "NATO Phonetic Alphabet" {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Settings entry for Image Variant Preset failed validation. Only three values are allowed: Heroes, Middle-earth or NATO Phonetic Alphabet.")
-    }
-
-    executionLogEntries := [
-        "Application Library Hash", "AutoHotkey Version", "Base Library Hash", "BIOS", "Chrono Library Hash", "Color Mode", "Computer Alias", "Computer Name",
-        "Country or Region", "CPU", "Display GPU", "Display Language", "Display Resolution", "DPI Scale", "File Library Hash", "Image Library Hash",
-        "Input Language", "Keyboard Layout", "Library Release", "Logging Library Hash", "Memory Size and Type", "Monitor", "Monitor Count", "Motherboard",
-        "Operating System", "Project Hash", "Project Name", "QPC Frequency", "Refresh Rate", "Regional Format", "System Disk", "System Disk Total Bytes",
-        "System Disk Windows Total Size", "Time Zone Key Name", "Time Zone UTC Offset", "Timeout Before Lock", "Username", "Windows Installation Date"
-    ]
 
     for executionLogEntry in executionLogEntries {
-        if !configuration["Execution Log"].Has(executionLogEntry) {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Execution Log missing " . executionLogEntry . ".")
+        if !executionLog.Has(executionLogEntry) {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Execution Log missing " . executionLogEntry . ".")
         }
 
-        if !configuration["Settings"]["Advanced Mode"] {
+        validation := ValidateValueAgainstContract(executionLog[executionLogEntry], booleanFlagContract)
+        if validation != "" {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Execution Log entry for " . executionLogEntry . " " . validation)
+        }
+
+        if !settings["Advanced Mode"] && executionLog[executionLogEntry] {
             switch executionLogEntry {
-                case "BIOS", "CPU", "Display GPU", "Memory Size and Type", "Monitor", "Motherboard", "System Disk", "Windows Installation Date":
-                    if configuration["Execution Log"][executionLogEntry] {
-                        LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Execution Log doesn't allow " . executionLogEntry . " without enabling Advanced Mode.")
-                    }
+                case "Windows Installation Date", "Motherboard", "BIOS", "CPU", "Memory Size and Type", "System Disk", "Display GPU", "Monitor":
+                    LogOperationFailed(operationTrace, A_LineNumber, "Configuration Execution Log doesn't allow " . executionLogEntry . " without enabling Advanced Mode.")
             }
         }
-
-        validation := ValidateDataUsingConstraint(configuration["Execution Log"][executionLogEntry], "Integer", "Boolean")
-        if validation != "" {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Execution Log entry for " . executionLogEntry . " failed validation. " . validation)
-        }
     }
 
-    runTelemetryEntries := [
-        "Commit Limit Bytes", "Commit Peak Bytes", "Commit Total Bytes", "Commit Used Percent", "Computer Uptime in Seconds", "Duration in Milliseconds", "Kernel Nonpaged Bytes", "Kernel Paged Bytes",
-        "Kernel Total Bytes", "Number of Readings", "Operation Log Line Number", "Physical Total Bytes", "Physical Used Bytes", "Physical Used Percent", "QPC Midpoint Timestamp", "QPC Post Timestamp",
-        "QPC Pre Timestamp", "Run Telemetry Order", "Session Uptime in Seconds", "System Cache Bytes", "System Disk Free Bytes", "System Disk Windows Free Size", "System Handle Count", "System Process Count",
-        "System Thread Count", "Tick Count", "Tick Count Pre", "UTC Timestamp Precise"
-    ]
+    runTelemetry := configuration["Run Telemetry"]
+    for runTelemetryEntry in runTelemetry {
+        if !runTelemetryEntries.Has(runTelemetryEntry) {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Run Telemetry contains unrecognized entry " . runTelemetryEntry . ".")
+        }
+    }
 
     for runTelemetryEntry in runTelemetryEntries {
-        if !configuration["Run Telemetry"].Has(runTelemetryEntry) {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Run Telemetry missing " . runTelemetryEntry . ".")
+        if !runTelemetry.Has(runTelemetryEntry) {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Run Telemetry missing " . runTelemetryEntry . ".")
         }
 
-        validation := ValidateDataUsingConstraint(configuration["Run Telemetry"][runTelemetryEntry], "Integer", "Boolean")
+        validation := ValidateValueAgainstContract(runTelemetry[runTelemetryEntry], booleanFlagContract)
         if validation != "" {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Configuration Run Telemetry entry for " . runTelemetryEntry . " failed validation. " . validation)
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Run Telemetry entry for " . runTelemetryEntry . " " . validation)
         }
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 ; **************************** ;
@@ -752,38 +766,76 @@ AssignNewOverlayKey() {
     return overlayKey
 }
 
-IncrementCounter(counterName) {
-    global system
+ParseDataContract(contractClause) {
+    static dataContractPattern := "^\s*(\S+)\s*(.*)$"
+    static attributePattern    := "\[\s*([^:\]]+?)(?:\s*:\s*(.*?))?\s*\]"
+    static whitelistPattern    := '"([^"]*)"'
 
-    system["Logging"]["Counters"][counterName]++
-    counter := system["Logging"]["Counters"][counterName]
+    RegExMatch(contractClause, dataContractPattern, &dataContractMatch)
 
-    return counter
+    dataType      := dataContractMatch[1]
+    attributeText := dataContractMatch[2]
+
+    constraint    := ""
+    optionalValue := ""
+    whitelist     := []
+
+    attributePosition := 1
+    while RegExMatch(attributeText, attributePattern, &attributeMatch, attributePosition) {
+        attributePosition := attributeMatch.Pos + attributeMatch.Len
+        attributeName     := attributeMatch[1]
+        attributeValue    := attributeMatch[2]
+
+        switch StrLower(attributeName) {
+            case "optional":
+                optionalValue := (attributeValue != "") ? attributeValue : attributeName
+            case "constraint":
+                constraint := attributeValue
+            case "whitelist":
+                whitelistPosition := 1
+                while RegExMatch(attributeValue, whitelistPattern, &whitelistMatch, whitelistPosition) {
+                    whitelistPosition := whitelistMatch.Pos + whitelistMatch.Len
+                    whitelist.Push(whitelistMatch[1])
+                }
+        }
+    }
+
+    if StrLower(optionalValue) = "optional" && whitelist.Length > 0 {
+        whitelist.InsertAt(1, "")
+    }
+
+    dataContract := Map(
+        "Data Type",  dataType,
+        "Metadata",   attributeText,
+        "Constraint", constraint,
+        "Optional",   optionalValue,
+        "Whitelist",  whitelist
+    )
+
+    return dataContract
 }
 
 ParseDeclaration(declaration) {
-    atParts     := StrSplit(declaration, "@", , 2)
-    signature   := RTrim(atParts[1])
-    RegExMatch(atParts[2], "^\s*(.*?)\s*<\s*(\d+)\s*>\s*$", &regularExpressionMatch)
-    library := Trim(regularExpressionMatch[1])
-    lineNumberForValidation := regularExpressionMatch[2] + 0
+    static declarationPattern := "^([A-Za-z_][A-Za-z0-9_]*)\((.*)\)\s*@\s*(.*?)\s*<\s*(\d+)\s*>$"
 
-    methodParts := StrSplit(signature, "(", , 2)
-    methodName  := methodParts[1]
-    contract    := RTrim(methodParts[2], ")")
+    RegExMatch(declaration, declarationPattern, &declarationMatch)
 
-    parameters := ""
-    dataTypes  := ""
-    metadata   := ""
+    methodName := declarationMatch[1]
+    contract   := declarationMatch[2]
+    library    := declarationMatch[3]
+    lineNumber := declarationMatch[4] + 0
+    signature  := methodName "(" contract ")"
 
-    parameterContracts   := []
-    parameterParts       := []
-    currentParameterText := ""
+    parameters         := ""
+    dataTypes          := ""
+    metadata           := ""
+    parameterContracts := []
 
     if contract != "" {
-        squareBracketDepth           := 0
-        inQuotedString               := false
-        removeLeadingSpaceAfterComma := false
+        parameterClauses     := []
+        currentParameterText := ""
+        squareBracketDepth   := 0
+        inQuotedString       := false
 
         Loop Parse contract {
             currentCharacter := A_LoopField
@@ -800,6 +852,7 @@ ParseDeclaration(declaration) {
                     currentParameterText .= currentCharacter
                     continue
                 }
+
                 if currentCharacter = "]" && squareBracketDepth > 0 {
                     squareBracketDepth -= 1
                     currentParameterText .= currentCharacter
@@ -807,106 +860,53 @@ ParseDeclaration(declaration) {
                 }
 
                 if currentCharacter = "," && squareBracketDepth = 0 {
-                    parameterParts.Push(Trim(currentParameterText))
+                    parameterClauses.Push(currentParameterText)
                     currentParameterText := ""
-                    removeLeadingSpaceAfterComma := true
                     continue
                 }
             }
-
-            if removeLeadingSpaceAfterComma && currentCharacter = " " {
-                removeLeadingSpaceAfterComma := false
-                continue
-            }
-            removeLeadingSpaceAfterComma := false
 
             currentParameterText .= currentCharacter
         }
 
-        parameterParts.Push(Trim(currentParameterText))
+        parameterClauses.Push(currentParameterText)
 
-        for index, parameterClause in parameterParts {
-            RegExMatch(parameterClause, "^[A-Za-z_][A-Za-z0-9_]*", &matchObject)
-            parameterName := matchObject[0]
-            metadataValue := Trim(SubStr(parameterClause, StrLen(parameterName) + 1))
-            metadataValue := RegExReplace(metadataValue, "^(?i)As\s+", "")
+        for index, parameterClause in parameterClauses {
+            parameterContract := ParseParameterContract(parameterClause)
+            parameterContracts.Push(parameterContract)
 
-            dataTypesValue := StrSplit(metadataValue, " ")[1]
-            metadataValue := SubStr(metadataValue, StrLen(dataTypesValue) + 2)
-
-            constraint    := ""
-            optionalValue := ""
-            whitelist     := []
-
-            for metadataBlock in StrSplit(metadataValue, "]", true) {
-                if metadataBlock = "" {
-                    continue
-                }
-
-                blockContent := Trim(metadataBlock, "[ `t")
-                if blockContent = "" {
-                    continue
-                }
-
-                colonPosition := InStr(blockContent, ":")
-                conceptName   := colonPosition ? Trim(SubStr(blockContent, 1, colonPosition - 1)) : Trim(blockContent)
-                conceptValue  := colonPosition ? Trim(SubStr(blockContent, colonPosition + 1))    : ""
-
-                switch StrLower(conceptName) {
-                    case "optional":
-                        if conceptValue = "" {
-                           optionalValue := conceptName
-                        } else {
-                            optionalValue := conceptValue
-                        }
-                    case "constraint":
-                        constraint := conceptValue
-                    case "whitelist":
-                        if optionalValue = "Optional" {
-                            whitelist.Push("")
-                        }
-
-                        whitelistValues := StrSplit(conceptValue, '", "')
-                        for entry in whitelistValues {
-                            entry := Trim(entry, '"')
-                            whitelist.Push(entry)
-                        }
-                }
-            }
-
-            parameterContracts.Push(Map(
-                "Parameter Name", parameterName,
-                "Data Type",      dataTypesValue,
-                "Constraint",     constraint,
-                "Optional",       optionalValue,
-                "Whitelist",      whitelist
-            ))
-
-            if index < parameterParts.Length {
-                parameters := parameters . parameterName . ", "
-                dataTypes  := dataTypes . dataTypesValue . ", "
-                metadata   := metadata . metadataValue . ", "
-            } else {
-                parameters := parameters . parameterName
-                dataTypes  := dataTypes . dataTypesValue
-                metadata   := metadata . metadataValue
-            }
+            separator  := (index < parameterClauses.Length) ? ", " : ""
+            parameters .= parameterContract["Parameter Name"] . separator
+            dataTypes  .= parameterContract["Data Type"] . separator
+            metadata   .= parameterContract["Metadata"] . separator
         }
     }
 
     parsedDeclaration := Map(
         "Declaration",         declaration,
         "Signature",           signature,
+        "Method Name",         methodName,
         "Library",             library,
         "Contract",            contract,
         "Parameters",          parameters,
         "Data Types",          dataTypes,
         "Metadata",            metadata,
-        "Validation Line",     lineNumberForValidation,
+        "Validation Line",     lineNumber,
         "Parameter Contracts", parameterContracts
     )
 
     return parsedDeclaration
+}
+
+ParseParameterContract(parameterClause) {
+    static parameterPattern := "^\s*([A-Za-z_][A-Za-z0-9_]*)\s+(?i:As)\s+(.*)$"
+
+    RegExMatch(parameterClause, parameterPattern, &parameterMatch)
+
+    parameterContract := ParseDataContract(parameterMatch[2])
+    parameterContract["Parameter Name"] := parameterMatch[1]
+
+    return parameterContract
 }
 
 RegisterMethod(contract, methodName, sourceFilePath, validationLineNumber, methodSettings := unset) {
@@ -971,21 +971,20 @@ RegisterMethod(contract, methodName, sourceFilePath, validationLineNumber, metho
 }
 
 ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
+    static daysInMonth                             := [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
     static hexadecimalAllowedCharactersMessage     := "Only 0–9, A–F, and a–f are allowed."
     static windowsInvalidFilenameCharactersPattern := '[\\/:*?"<>|]'
     static windowsInvalidFilenameCharactersList    := '\ / : * ? " < > |'
     static windowsReservedDeviceNamesPattern       := "i)^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$"
 
-    static applications := unset
-
-    static base52CharacterSet := GetBaseCharacterSet(52)["Digit Map"]
-    static base62CharacterSet := GetBaseCharacterSet(62)["Digit Map"]
-    static base66CharacterSet := GetBaseCharacterSet(66)["Digit Map"]
-    static base86CharacterSet := GetBaseCharacterSet(86)["Digit Map"]
-    static base92CharacterSet := GetBaseCharacterSet(92)["Digit Map"]
-    static base94CharacterSet := GetBaseCharacterSet(94)["Digit Map"]
-
-    static spreadsheetOperationsTemplateReleases := unset
+    static baseCharacterSets := Map(
+        "Base52", GetBaseCharacterSet(52)["Digit Map"],
+        "Base62", GetBaseCharacterSet(62)["Digit Map"],
+        "Base66", GetBaseCharacterSet(66)["Digit Map"],
+        "Base86", GetBaseCharacterSet(86)["Digit Map"],
+        "Base92", GetBaseCharacterSet(92)["Digit Map"],
+        "Base94", GetBaseCharacterSet(94)["Digit Map"]
+    )
 
     switch dataType {
         case "Array":
@@ -1001,6 +1000,7 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                 return "Data Type must be an Integer."
             } else {
                 switch constraint {
+                    case "":
                     case "Boolean":
                         if dataValue < 0 || dataValue > 1 {
                             return constraint . " is invalid (must be between 0 and 1)."
@@ -1027,6 +1027,47 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                         } else {
                             return constraint . " is invalid (over the value 99991231235959999, i.e. 9999-12-31 23:59:59.999)."
                         }
+
+                        timestampWithoutMilliseconds := (dataValue >= 16010101000000000) ? (dataValue // 1000) : dataValue
+
+                        second := Mod(timestampWithoutMilliseconds, 100)
+                        minute := Mod(timestampWithoutMilliseconds // 100, 100)
+                        hour   := Mod(timestampWithoutMilliseconds // 10000, 100)
+                        day    := Mod(timestampWithoutMilliseconds // 1000000, 100)
+                        month  := Mod(timestampWithoutMilliseconds // 100000000, 100)
+                        year   := timestampWithoutMilliseconds // 10000000000
+                        maxDay := unset
+
+                        if month < 1 || month > 12 {
+                            return constraint . " Month is invalid (must be between 1 and 12)."
+                        }
+
+                        if day < 1 || day > 31 {
+                            return constraint . " Day is invalid (must be between 1 and 31)."
+                        }
+
+                        if month = 2 {
+                            isLeapYear := Mod(year, 400) = 0 || Mod(year, 4) = 0 && Mod(year, 100) != 0
+                            maxDay     := isLeapYear ? 29 : 28
+                        } else {
+                            maxDay := daysInMonth[month]
+                        }
+
+                        if day > maxDay {
+                            return constraint . " Day is invalid for this month and year."
+                        }
+
+                        if hour > 23 {
+                            return constraint . " Hour is invalid (must be between 0 and 23)."
+                        }
+
+                        if minute > 59 {
+                            return constraint . " Minute is invalid (must be between 0 and 59)."
+                        }
+
+                        if second > 59 {
+                            return constraint . " Second is invalid (must be between 0 and 59)."
+                        }
                     case "Minute":
                         if dataValue < 0 || dataValue > 59 {
                             return constraint . " is invalid (must be between 0 and 59)."
@@ -1043,6 +1084,8 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                         if dataValue < 1601 || dataValue > 9999 {
                             return constraint . " is invalid (must be between 1601 and 9999)."
                         }
+                    default:
+                        return constraint . " is not a recognized constraint."
                 }
             }
         case "Map":
@@ -1050,7 +1093,34 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                 return "Data Type must be a Map."
             }
         case "Object":
-            ; No validation, but allowed Data Type.
+            ;  Data Type has no validation.
+
+            switch constraint {
+                case "": 
+                case "COM Object":
+                    requiredMemberName := ""
+                    probePropertyName  := ""
+
+                    if !IsObject(dataValue) {
+                        return constraint . " must be an object."
+                    } else if !(dataValue is ComValue) {
+                        return constraint . " must be a ComValue/ComObject (got " . Type(dataValue) . ")."
+                    } else if ComObjValue(dataValue) = 0 {
+                        return constraint . " has a null COM pointer."
+                    } else if (variantType := ComObjType(dataValue)) != 9 && variantType != 13 {
+                        return constraint . " is not a COM dispatch or unknown interface."
+                    } else if requiredMemberName != "" && !HasProp(dataValue, requiredMemberName) {
+                        return constraint . " is missing required member (" . requiredMemberName . ")."
+                    } else if probePropertyName != "" {
+                        try {
+                            _ := dataValue.%probePropertyName%
+                        } catch {
+                            return constraint . " failed live probe on (" . probePropertyName . ")."
+                        }
+                    }
+                default:
+                    return constraint . " is not a recognized constraint."
+            }
         case "String":
             if Type(dataValue) != "String" {
                 return "Data Type must be a String."
@@ -1058,29 +1128,13 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                 return "String can't be empty."
             } else {
                 switch constraint {
+                    case "":
                     case "Application Name":
-                        if !IsSet(applications) {
-                            applications := Map()
-
-                            for application in system["Mappings"]["Applications"] {
-                                applications[application["Name"]] := true
-                            }
-                        }
-
-                        if !applications.Has(dataValue) {
+                        if !system["Mappings"]["Application Names"].Has(dataValue) {
                             return constraint . " is not supported."
                         }
                     case "Base52", "Base62", "Base66", "Base86", "Base92", "Base94":
-                        baseCharacterSet := unset
-
-                        switch constraint {
-                            case "Base52": baseCharacterSet := base52CharacterSet
-                            case "Base62": baseCharacterSet := base62CharacterSet
-                            case "Base66": baseCharacterSet := base66CharacterSet
-                            case "Base86": baseCharacterSet := base86CharacterSet
-                            case "Base92": baseCharacterSet := base92CharacterSet
-                            case "Base94": baseCharacterSet := base94CharacterSet
-                        }
+                        baseCharacterSet := baseCharacterSets[constraint]
 
                         Loop Parse dataValue {
                             currentCharacter := A_LoopField
@@ -1153,34 +1207,55 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                             return constraint . " must not contain any colon."
                         } else if SubStr(dataValue, -1) != "\" {
                             return constraint . " must end with a backslash \."
-                        } else if RegExMatch(dataValue, '[<>"|?*]') {
+                        } else if RegExMatch(dataValue, '[\x00-\x1F/<>"|?*]') {
                             return constraint . " contains an invalid character."
                         } else if !DirExist(dataValue) && constraint = "Directory" {
                             return constraint . " doesn't exist."
                         }
                     case "Display Resolution":
-                        displayResolutionMatchFound := false
-                        for resolution in system["Constants"]["Resolutions"] {
-                            if resolution["Resolution"] = dataValue {
-                                displayResolutionMatchFound := true
-                                break
+                        if !system["Constants"]["Resolution Counters"].Has(dataValue) {
+                            if !RegExMatch(dataValue, "^[1-9]\d*x[1-9]\d*$") {
+                                return constraint . ' "' . dataValue . '" is invalid (must be positive width and height separated by x).'
                             }
-                        }
 
-                        if !displayResolutionMatchFound {
-                            return constraint . " is invalid."
+                            displayResolutionParts      := StrSplit(dataValue, "x")
+                            displayResolutionPixelCount := displayResolutionParts[1] * displayResolutionParts[2]
+
+                            closestResolutionKey := ""
+                            smallestDifference   := -1
+
+                            for resolution in system["Constants"]["Resolutions"] {
+                                currentDifference := Abs(displayResolutionPixelCount - resolution["Total Pixel Count"])
+
+                                if smallestDifference = -1 || currentDifference < smallestDifference {
+                                    smallestDifference   := currentDifference
+                                    closestResolutionKey := resolution["Resolution"]
+                                }
+                            }
+
+                            return constraint . ' "' . dataValue . '" is not supported. Closest supported value is ' . closestResolutionKey . "."
                         }
                     case "DPI Scale":
-                        dpiScaleMatchFound := false
-                        for resolution in system["Constants"]["Scales"] {
-                            if resolution["Scale"] = dataValue {
-                                dpiScaleMatchFound := true
-                                break
+                        if !system["Constants"]["Scale Counters"].Has(dataValue) {
+                            if !RegExMatch(dataValue, "^[1-9]\d*%$") {
+                                return constraint . ' "' . dataValue . '" is invalid (must be a positive integer followed by %).'
                             }
-                        }
 
-                        if !dpiScaleMatchFound {
-                            return constraint . " is invalid."
+                            dpiScalePercent                   := RTrim(dataValue, "%") + 0
+                            closestScaleValue                 := 0
+                            minimumDifferenceBetweenDpiValues := -1
+
+                            for scale in system["Constants"]["Scales"] {
+                                currentDpiScaleValue              := RTrim(scale["Scale"], "%") + 0
+                                differenceBetweenCurrentAndTarget := Abs(currentDpiScaleValue - dpiScalePercent)
+
+                                if minimumDifferenceBetweenDpiValues = -1 || differenceBetweenCurrentAndTarget < minimumDifferenceBetweenDpiValues || (differenceBetweenCurrentAndTarget = minimumDifferenceBetweenDpiValues && currentDpiScaleValue > closestScaleValue) {
+                                    minimumDifferenceBetweenDpiValues := differenceBetweenCurrentAndTarget
+                                    closestScaleValue                 := currentDpiScaleValue
+                                }
+                            }
+
+                            return constraint . ' "' . dataValue . '" is not supported. Closest supported value is ' . closestScaleValue . "%."
                         }
                     case "Drive Letter", "Valid Drive Letter":
                         dataValueLength := StrLen(dataValue)
@@ -1233,28 +1308,17 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                             return constraint . ' contains the invalid character "' . invalidMatch[] . '" at position ' . invalidPosition . ". " . hexadecimalAllowedCharactersMessage
                         }
                     case "ISO Date", "ISO Date Time", "Raw Date Time":
-                        dataValueLength          := StrLen(dataValue)
-                        numericalDataValue       := RegExReplace(dataValue, "\D")
-                        numericalDataValueLength := StrLen(numericalDataValue)
+                        dataValueLength := StrLen(dataValue)
 
                         switch constraint {
                             case "ISO Date":
                                 if dataValueLength != 10 {
                                     return constraint . " length is invalid (must be 10)."
                                 }
-                            case "ISO Date Time":
-                                if dataValueLength != 19 && dataValueLength != 23 && dataValueLength != 26 {
-                                    return constraint . " length is invalid (must be 19, 23 or 26)."
-                                }
-                            case "Raw Date Time":
-                                if dataValueLength != 14 {
-                                    return constraint . " length is invalid (must be 14)."
-                                }
-                        }
 
-                        switch constraint {
-                            case "ISO Date":
-                                if numericalDataValueLength != 8 {
+                                numericalDataValue := RegExReplace(dataValue, "\D")
+
+                                if StrLen(numericalDataValue) != 8 {
                                     return constraint . " numerical length is invalid (must be 8)."
                                 }
 
@@ -1262,8 +1326,15 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                                     return constraint . " format is invalid (must be YYYY-MM-DD)."
                                 }
                             case "ISO Date Time":
-                                if (numericalDataValueLength != 14 && numericalDataValueLength != 17 && numericalDataValueLength != 20) {
-                                    return constraint . " numerical length is invalid (must be 14, 17 or 20)."
+                                if dataValueLength != 19 && dataValueLength != 23 && dataValueLength != 26 {
+                                    return constraint . " length is invalid (must be 19, 23 or 26)."
+                                }
+
+                                numericalDataValue      := RegExReplace(dataValue, "\D")
+                                expectedNumericalLength := (dataValueLength = 19) ? 14 : (dataValueLength - 6)
+
+                                if StrLen(numericalDataValue) != expectedNumericalLength {
+                                    return constraint . " numerical length is invalid (expected " . expectedNumericalLength . " digits for length " . dataValueLength . ")."
                                 }
 
                                 if SubStr(dataValue, 5, 1) != "-" || SubStr(dataValue, 8, 1) != "-" {
@@ -1282,14 +1353,21 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                                     return constraint . " format is invalid (must be a decimal point before subseconds)."
                                 }
                             case "Raw Date Time":
-                                if numericalDataValueLength != 14 {
+                                if dataValueLength != 14 {
+                                    return constraint . " length is invalid (must be 14)."
+                                }
+
+                                numericalDataValue := RegExReplace(dataValue, "\D")
+
+                                if StrLen(numericalDataValue) != 14 {
                                     return constraint . " numerical length is invalid (must be 14)."
                                 }
                         }
 
-                        year  := SubStr(numericalDataValue, 1, 4) + 0
-                        month := SubStr(numericalDataValue, 5, 2) + 0
-                        day   := SubStr(numericalDataValue, 7, 2) + 0
+                        year   := SubStr(numericalDataValue, 1, 4) + 0
+                        month  := SubStr(numericalDataValue, 5, 2) + 0
+                        day    := SubStr(numericalDataValue, 7, 2) + 0
+                        maxDay := unset
 
                         if year < 1601 || year > 9999 {
                             return constraint . " Year is invalid (must be between 1601 and 9999)."
@@ -1303,10 +1381,14 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                             return constraint . " Day is invalid (must be between 1 and 31)."
                         }
 
-                        isLeapYear  := Mod(year, 400) = 0 || Mod(year, 4) = 0 && Mod(year, 100) != 0
-                        daysInMonth := [31, (isLeapYear ? 29 : 28), 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+                        if month = 2 {
+                            isLeapYear := Mod(year, 400) = 0 || (Mod(year, 4) = 0 && Mod(year, 100) != 0)
+                            maxDay     := isLeapYear ? 29 : 28
+                        } else {
+                            maxDay := daysInMonth[month]
+                        }
 
-                        if day > daysInMonth[month] {
+                        if day > maxDay {
                             return constraint . " Day is invalid for this month and year."
                         }
 
@@ -1357,9 +1439,13 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                             return constraint . " " . validation
                         }
 
-                        if validation = "" && constraint = "Path" {
-                            if !FileExist(dataValue) {
+                        if constraint = "Path" {
+                            fileAttributes := FileExist(dataValue)
+
+                            if !fileAttributes {
                                 return constraint . " invalid as the file doesn't exist."
+                            } else if InStr(fileAttributes, "D") {
+                                return constraint . " points to a directory, not a file."
                             }
                         }
                     case "Percent Range":
@@ -1393,37 +1479,19 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                             return constraint . " must be a single line (no line breaks allowed)."
                         }
                     case "Spreadsheet Operations Template":
-                        if !IsSet(spreadsheetOperationsTemplateReleases) {
-                            spreadsheetOperationsTemplateReleases := []
-
-                            outroReleases := GetFilesFromDirectory(system["Directories"]["Spreadsheet Operations Template"], "*Outro*")
-                            for release in outroReleases {
-                                filenameNoExtension := GetPathComponents(release)["Filename No Extension"]
-                                insideParenthesis   := StrReplace(filenameNoExtension, "Spreadsheet Operations Template (", "")
-                                insideParenthesis   := StrReplace(insideParenthesis, ") Outro", "")
-                                spreadsheetOperationsTemplateReleases.Push(insideParenthesis)
-                            }
-                        }
-
-                        releaseIsWhitelisted := false
-                        for whitelistRelease in spreadsheetOperationsTemplateReleases {
-                            if dataValue == whitelistRelease {
-                                releaseIsWhitelisted := true
-                                break
-                            }
-                        }
-
-                        if !releaseIsWhitelisted {
+                        if !system["Mappings"]["Spreadsheet Operations Template Releases"].Has(dataValue) {
                             return constraint . " value did not match an existing release."
                         }
+                    default:
+                        return constraint . " is not a recognized constraint."
                 }
             }
         case "Variant":
             if Type(dataValue) != "Integer" && Type(dataValue) != "String" {
-                return "Data Type must be an Integer or a String."
+                return dataType . " must be an Integer or a String."
             }
         default:
-            return "Data Type named " . dataType . " not recognized."
+            return dataType . " is not a recognized Data Type."
     }
 
     return ""
@@ -1453,6 +1521,44 @@ ValidateDataUsingWhitelist(dataValue, whitelist := []) {
     return ""
 }
 
+ValidateValueAgainstContract(value, parameterContract) {
+    dataType      := parameterContract["Data Type"]
+    constraint    := parameterContract["Constraint"]
+    optionalValue := parameterContract["Optional"]
+    whitelist     := parameterContract["Whitelist"]
+
+    if Type(value) != dataType {
+        return "did not return the data type of " . dataType . "."
+    }
+
+    if dataType = "String" && value = "" && optionalValue != "" {
+        return ""
+    }
+
+    if constraint != "" {
+        validation := ValidateDataUsingConstraint(value, dataType, constraint)
+        if validation != "" {
+            return "failed validation. " . validation
+        }
+    }
+
+    if whitelist.Length > 0 {
+        matchedWhitelist := false
+        for allowedValue in whitelist {
+            if value == allowedValue {
+                matchedWhitelist := true
+                break
+            }
+        }
+
+        if !matchedWhitelist {
+            return "failed validation. Value (" . value . ") is not in the allowed whitelist."
+        }
+    }
+
+    return ""
+}
+
 ; **************************** ;
 ; Helper Methods               ;
 ; **************************** ;
@@ -1463,15 +1569,15 @@ CombineCode(introCode, mainCode, outroCode := "") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("introCode As String, mainCode As String, outroCode As String [Optional]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [introCode, mainCode, outroCode])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [introCode, mainCode, outroCode])
 
     combinedCode := introCode . "`r`n`r`n" . mainCode
 
@@ -1488,20 +1594,20 @@ CombineExcelCode(mainCode, spreadsheetOperationsTemplate, excelApplication) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("mainCode As String, spreadsheetOperationsTemplate As Map, excelApplication As Object", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("mainCode As String, spreadsheetOperationsTemplate As Map, excelApplication As Object [Constraint: COM Object]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [mainCode, spreadsheetOperationsTemplate, excelApplication])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [mainCode, spreadsheetOperationsTemplate, excelApplication])
 
     newLine := system["Constants"]["New Line"]
 
     if excelApplication.LanguageSettings.LanguageID(2) != applicationRegistry["Excel"]["Environment"]["User Interface Language Code Identifier"] {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Excel language is different from what has been saved in memory.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Excel language is different from what has been saved in memory.")
     }
 
     dictionaries := ["cellStyles", "environment", "international", "methodRegistry", "paths", "report", "telemetry"]
@@ -1533,7 +1639,7 @@ CombineExcelCode(mainCode, spreadsheetOperationsTemplate, excelApplication) {
     }
 
     if excelInternationalSettingsDiffer {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Excel international is different from what has been saved in memory.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Excel international is different from what has been saved in memory.")
     }
 
     cellStylesVba    := applicationRegistry["Excel"]["Cell Styles VBA"]
@@ -1544,7 +1650,7 @@ CombineExcelCode(mainCode, spreadsheetOperationsTemplate, excelApplication) {
 
     excelTelemetry := Map(
         "Computer Uptime in Seconds", system["Telemetry"]["Computer Uptime in Seconds"],
-        "QPC Delta Timestamp",        system["Telemetry"]["QPC Delta Timestamp"],
+        "QPC Pre-Post Delta",         system["Telemetry"]["QPC Pre-Post Delta"],
         "QPC Midpoint Timestamp",     system["Telemetry"]["QPC Midpoint Timestamp"],
         "Session Uptime in Seconds",  system["Telemetry"]["Session Uptime in Seconds"],
         "System Disk Free Bytes",     system["Telemetry"]["System Disk Space Snapshot"]["Free Bytes"],
@@ -1582,15 +1688,15 @@ ComputeMouseMoveSpeed(startCoordinatePair, endCoordinatePair) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("startCoordinatePair As String [Constraint: Coordinate Pair], endCoordinatePair As String [Constraint: Coordinate Pair]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [startCoordinatePair, endCoordinatePair])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [startCoordinatePair, endCoordinatePair])
 
     startCoordinates := StrSplit(startCoordinatePair, "x")
     startX := startCoordinates[1] + 0
@@ -1636,15 +1742,15 @@ ConvertArrayToLineSeparatedString(array) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("array As Array", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [array])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [array])
 
     newLine := system["Constants"]["New Line"]
 
@@ -1666,15 +1772,15 @@ ConvertHexStringToBase64(hexString, removePadding := true) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("hexString As String [Constraint: Hexadecimal String], removePadding As Integer [Optional: true] [Constraint: Boolean]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [hexString])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [hexString])
 
     static CRYPT_STRING_BASE64 := 0x1
     static CRYPT_STRING_NOCRLF := 0x40000000
@@ -1692,13 +1798,13 @@ ConvertHexStringToBase64(hexString, removePadding := true) {
     requiredCharacterCount := 0
     sizeProbeRetrievedSuccessfully := DllCall("Crypt32\CryptBinaryToStringW", "Ptr", binaryBuffer.Ptr, "UInt", binaryBuffer.Size, "UInt", encodingFlags, "Ptr", 0, "UInt*", &requiredCharacterCount, "Int")
     if !sizeProbeRetrievedSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to retrieve size probe. [Crypt32\CryptBinaryToStringW" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve size probe. [Crypt32\CryptBinaryToStringW" . ", System Error Code: " . A_LastError . "]")
     }
 
     outputUtf16Buffer  := Buffer(requiredCharacterCount * 2)
     encodingSuccessful := DllCall("Crypt32\CryptBinaryToStringW", "Ptr", binaryBuffer.Ptr, "UInt", binaryBuffer.Size, "UInt", encodingFlags, "Ptr", outputUtf16Buffer.Ptr, "UInt*", &requiredCharacterCount, "Int")
     if !encodingSuccessful {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to encode. [Crypt32\CryptBinaryToStringW" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to encode. [Crypt32\CryptBinaryToStringW" . ", System Error Code: " . A_LastError . "]")
     }
 
     base64 := StrGet(outputUtf16Buffer.Ptr, , "UTF-16")
@@ -1715,15 +1821,15 @@ ConvertStringToVbaStringExpression(stringToConvert) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("stringToConvert As String", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [stringToConvert])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [stringToConvert])
 
     expressionFragments     := []
     currentAsciiRun         := ""
@@ -1788,15 +1894,15 @@ ConvertValueForKeyInArrayOfMapsToInteger(keyName, arrayOfMaps) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("keyName As String, arrayOfMaps As Array", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [keyName, arrayOfMaps])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [keyName, arrayOfMaps])
 
     for rowMap in arrayOfMaps {
         rowMap[keyName] := rowMap[keyName] + 0
@@ -1811,15 +1917,15 @@ ExtractRowMapFromArrayOfMapsForKeyValueMatch(arrayOfMaps, keyName, conditionValu
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("arrayOfMaps As Array, headerName As String, conditionValue As Variant", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [arrayOfMaps, keyName, conditionValue])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [arrayOfMaps, keyName, conditionValue])
 
     foundRow := unset
     for rowMap in arrayOfMaps {
@@ -1834,7 +1940,7 @@ ExtractRowMapFromArrayOfMapsForKeyValueMatch(arrayOfMaps, keyName, conditionValu
     }
 
     if !IsSet(foundRow) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "No row found where '" . keyName . "' = '" . conditionValue . "'.")
+        LogOperationFailed(operationTrace, A_LineNumber, "No row found where '" . keyName . "' = '" . conditionValue . "'.")
     }
 
     return foundRow
@@ -1846,15 +1952,15 @@ ExtractValuesFromArrayDimension(array, dimension) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("array As Array, dimension As Integer", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [array, dimension])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [array, dimension])
 
     arrayDimension := []
 
@@ -1871,22 +1977,22 @@ ExtractUniqueValuesForKeyFromArrayOfMaps(arrayOfMaps, keyName, includeEmptyValue
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("arrayOfMaps As Array, keyName As String, includeEmptyValue As Integer [Constraint: Boolean] [Optional: true]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [arrayOfMaps, keyName, includeEmptyValue])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [arrayOfMaps, keyName, includeEmptyValue])
 
     uniqueValues := []
     seenValues   := Map()
 
     for index, innerMap in arrayOfMaps {
         if Type(innerMap) != "Map" {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Expected Map at array index " . index . " but found " . Type(innerMap) . ".")
+            LogOperationFailed(operationTrace, A_LineNumber, "Expected Map at array index " . index . " but found " . Type(innerMap) . ".")
         }
 
         if !innerMap.Has(keyName) {
@@ -1916,22 +2022,22 @@ ExtractUniqueValuesForKeyFromMapOfMaps(mapOfMaps, keyName, includeEmptyValue := 
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("mapOfMaps As Map, keyName As String, includeEmptyValue As Integer [Constraint: Boolean] [Optional: false]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [mapOfMaps, keyName, includeEmptyValue])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [mapOfMaps, keyName, includeEmptyValue])
 
     uniqueValues := []
     seenValues   := Map()
 
     for outerKey, innerMap in mapOfMaps {
         if Type(innerMap) != "Map" {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Expected Map at outer key " . outerKey . " but found " . Type(innerMap) . ".")
+            LogOperationFailed(operationTrace, A_LineNumber, "Expected Map at outer key " . outerKey . " but found " . Type(innerMap) . ".")
         }
 
         if !innerMap.Has(keyName) {
@@ -1961,15 +2067,15 @@ GetBase64FromFile(filePath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("filePath As String [Constraint: Path]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath])
 
     static CRYPT_STRING_BASE64 := 0x1
     static CRYPT_STRING_NOCRLF := 0x40000000
@@ -1980,13 +2086,13 @@ GetBase64FromFile(filePath) {
 
     sizeProbeRetrievedSuccessfully := DllCall("Crypt32\CryptBinaryToStringW", "Ptr", fileContentBuffer.Ptr, "UInt", fileContentBuffer.Size, "UInt", base64Flags, "Ptr", 0, "UInt*", &requiredCharacters, "Int")
     if !sizeProbeRetrievedSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to retrieve size probe. [Crypt32\CryptBinaryToStringW" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve size probe. [Crypt32\CryptBinaryToStringW" . ", System Error Code: " . A_LastError . "]")
     }
 
     outputUtf16Buffer  := Buffer(requiredCharacters * 2, 0)
     encodingSuccessful := DllCall("Crypt32\CryptBinaryToStringW", "Ptr", fileContentBuffer.Ptr, "UInt", fileContentBuffer.Size, "UInt", base64Flags, "Ptr", outputUtf16Buffer.Ptr, "UInt*", &requiredCharacters, "Int")
     if !encodingSuccessful {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to encode. [Crypt32\CryptBinaryToStringW" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to encode. [Crypt32\CryptBinaryToStringW" . ", System Error Code: " . A_LastError . "]")
     }
 
     base64Output := StrGet(outputUtf16Buffer.Ptr, "UTF-16")
@@ -2000,16 +2106,16 @@ GetTextHash(text, algorithm) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    static algorithmWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}", "{7}"', "MD2", "MD4", "MD5", "SHA-1", "SHA-256", "SHA-384", "SHA-512")
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        algorithmWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}", "{7}"', "MD2", "MD4", "MD5", "SHA-1", "SHA-256", "SHA-384", "SHA-512")
         RegisterMethod("text as String, algorithm As String [Whitelist: " . algorithmWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [text, algorithm])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [text, algorithm])
 
     switch algorithm {
         case "MD2": algorithm := "MD2"
@@ -2024,7 +2130,7 @@ GetTextHash(text, algorithm) {
     try {
         textHash := Hash.String(algorithm, text)
     } catch as textHashError {
-        LogConclusion("Failed", logConclusionData, textHashError.Line, textHashError.Message)
+        LogOperationFailed(operationTrace, textHashError.Line, textHashError.Message)
     }
 
     return textHash
@@ -2036,20 +2142,19 @@ KeyboardShortcut(primaryModifier, key, secondaryModifier := "") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    static modifierWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}"', "ALT", "CTRL", "CONTROL", "SHIFT", "WIN", "WINDOWS")
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("primaryModifier As String [Whitelist: " . modifierWhitelist . "], key As String, secondaryModifier As String [Optional] [Whitelist: " . modifierWhitelist . "]",
-            methodName, A_LineFile, A_LineNumber + 5, Map(
+        modifierWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}"', "ALT", "CTRL", "CONTROL", "SHIFT", "WIN", "WINDOWS")
+        RegisterMethod("primaryModifier As String [Whitelist: " . modifierWhitelist . "], key As String, secondaryModifier As String [Optional] [Whitelist: " . modifierWhitelist . "]", methodName, A_LineFile, A_LineNumber + 5, Map(
                 "Tiny Delay", Map("Default", 64, "Floor", 16, "Ceiling", 256, "Delta", 32),
                 "Legacy Threshold", Map("Default", 128, "Floor", 16, "Ceiling", 256)
             ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [primaryModifier, key, secondaryModifier])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [primaryModifier, key, secondaryModifier])
 
     settings := methodRegistry[methodName]["Settings"]
 
@@ -2135,15 +2240,15 @@ ModifyScreenCoordinates(horizontalValue, verticalValue, coordinatePair) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("horizontalValue As Integer, verticalValue As Integer, coordinatePair As String [Constraint: Coordinate Pair]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [horizontalValue, verticalValue, coordinatePair])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [horizontalValue, verticalValue, coordinatePair])
 
     widthDisplayResolution  := A_ScreenWidth
     heightDisplayResolution := A_ScreenHeight
@@ -2157,11 +2262,11 @@ ModifyScreenCoordinates(horizontalValue, verticalValue, coordinatePair) {
     modifiedCoordinatePair := Format("{}x{}", newX, newY)
 
     if newX < 0 || newX > widthDisplayResolution - 1 {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "X out of bounds. Tried " . newX . " (valid 0 to " . (widthDisplayResolution - 1) . ").")
+        LogOperationFailed(operationTrace, A_LineNumber, "X out of bounds. Tried " . newX . " (valid 0 to " . (widthDisplayResolution - 1) . ").")
     }
 
     if newY < 0 || newY > heightDisplayResolution - 1 {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Y out of bounds. Tried " . newY . " (valid 0 to " . (heightDisplayResolution - 1) . ").")
+        LogOperationFailed(operationTrace, A_LineNumber, "Y out of bounds. Tried " . newY . " (valid 0 to " . (heightDisplayResolution - 1) . ").")
     }
 
     return modifiedCoordinatePair
@@ -2173,15 +2278,15 @@ RemoveDuplicatesFromArray(array) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("array As Array", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [array])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [array])
 
     seen := Map()
     index := array.Length
@@ -2206,15 +2311,15 @@ SearchForWindow(windowTitle, secondsToAttempt, customErrorMessage := "") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("windowTitle As String, secondsToAttempt As Integer, customErrorMessage As String [Optional]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [windowTitle, secondsToAttempt, customErrorMessage])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [windowTitle, secondsToAttempt, customErrorMessage])
 
     windowSearchResults := Map(
         "Window Title", windowTitle,
@@ -2242,15 +2347,15 @@ ConfigureMethodSetting(settingMethod, settingName, settingValue, floor := 0, cei
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("settingMethod As String, settingName As String, settingValue As Integer, floor As Integer [Optional], ceiling As Integer [Optional], delta As Integer [Optional]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [settingMethod, settingName, settingValue, floor, ceiling, delta])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [settingMethod, settingName, settingValue, floor, ceiling, delta])
 
     global methodRegistry
 
@@ -2275,7 +2380,7 @@ ConfigureMethodSetting(settingMethod, settingName, settingValue, floor := 0, cei
 
     if floor != 0 || ceiling != 0 || delta != 0 {
         if ceiling = 0 {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Ceiling not allowed to be 0.")
+            LogOperationFailed(operationTrace, A_LineNumber, "Ceiling not allowed to be 0.")
         }
 
         methodRegistry[settingMethod]["Settings"][settingName]["Default"] := settingValue
@@ -2299,21 +2404,21 @@ DecreaseMethodSetting(settingMethod, settingName) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("settingMethod As String, settingName As String", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [settingMethod, settingName])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [settingMethod, settingName])
 
     if !methodRegistry[settingMethod]["Settings"][settingName].Has("Default") {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Method setting not initialized.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Method setting not initialized.")
     } else {
         if methodRegistry[settingMethod]["Settings"][settingName]["Delta"] = 0 {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Method setting delta set to 0, unable to decrease value.")
+            LogOperationFailed(operationTrace, A_LineNumber, "Method setting delta set to 0, unable to decrease value.")
         }
     }
 
@@ -2328,21 +2433,21 @@ IncreaseMethodSetting(settingMethod, settingName) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("settingMethod As String, settingName As String", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [settingMethod, settingName])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [settingMethod, settingName])
 
     if !methodRegistry[settingMethod]["Settings"][settingName].Has("Default") {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Method setting not initialized.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Method setting not initialized.")
     } else {
         if methodRegistry[settingMethod]["Settings"][settingName]["Delta"] = 0 {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Method setting delta set to 0, unable to increase value.")
+            LogOperationFailed(operationTrace, A_LineNumber, "Method setting delta set to 0, unable to increase value.")
         }
     }
 
@@ -2357,20 +2462,21 @@ SetMethodSetting(settingMethod, settingName, settingValue) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("settingMethod As String, settingName As String, settingValue As Integer", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [settingMethod, settingName, settingValue],
-        "Set Method Setting (" . settingMethod . ", " . settingName . ")")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [settingMethod, settingName, settingValue], "Set Method Setting")
+    overlayValue   := "Set Method Setting (" . settingMethod . ", " . settingName . ")"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     ConfigureMethodSetting(settingMethod, settingName, settingValue)
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 ; **************************** ;
@@ -2383,15 +2489,15 @@ GetActiveDisplayGpu() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     DISPLAY_DEVICE_ACTIVE_FLAG              := 0x00000001
     DISPLAY_DEVICE_PRIMARY_DEVICE_FLAG      := 0x00000004
@@ -2495,15 +2601,15 @@ GetActiveKeyboardLayout() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     KEYBOARD_LAYOUT_ID_LENGTH_CHARACTERS := 9
     MAX_PATH_CHARACTERS                  := 260
@@ -2582,18 +2688,18 @@ GetActiveMonitor() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     if !system["Configuration"]["Settings"]["Advanced Mode"] {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Method requires Advanced Mode to run.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Method requires Advanced Mode to run.")
     }
 
     plugAndPlayManufacturers := system["Mappings"]["Unified Extensible Firmware Interface Plug and Play ID Curated Registry"].Clone()
@@ -2796,15 +2902,15 @@ GetActiveMonitorRefreshRateHz() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     ENUM_CURRENT_SETTINGS     := -1
     DEVMODEW_BYTES            := 220
@@ -2863,15 +2969,15 @@ GetBios() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     biosVersion   := ""
     biosDateIso   := ""
@@ -3014,15 +3120,15 @@ GetColorMode() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     registryPath := "HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
 
@@ -3077,15 +3183,15 @@ GetCpu() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     registryPath      := "HKEY_LOCAL_MACHINE\HARDWARE\Description\System\CentralProcessor\0"
     registryValueName := "ProcessorNameString"
@@ -3116,15 +3222,15 @@ GetDiskModel(driveLetter) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     diskModel := "Unknown Disk"
 
@@ -3185,15 +3291,15 @@ GetDisplayLanguage() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     MUI_LANGUAGE_NAME      := 0x8
     languageCount          := 0
@@ -3256,15 +3362,15 @@ GetInputLanguage() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     LOCALE_NAME_MAX_LENGTH := 85
     BYTES_PER_WIDE_CHAR    := 2
@@ -3297,15 +3403,15 @@ GetInternationalSnapshot() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     internationalRegistryKeyPath := "HKEY_CURRENT_USER\Control Panel\International"
     internationalSnapshot        := Map()
@@ -3326,7 +3432,7 @@ GetInternationalSnapshot() {
 
     userDefaultLocaleNameRetrievedSuccessfully := DllCall("Kernel32\GetUserDefaultLocaleName", "Ptr", userDefaultLocaleNameBuffer.Ptr, "Int", LOCALE_NAME_MAX_LENGTH, "Int")
     if !userDefaultLocaleNameRetrievedSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to retrieve user default locale name. [Kernel32\GetUserDefaultLocaleName" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve user default locale name. [Kernel32\GetUserDefaultLocaleName" . ", System Error Code: " . A_LastError . "]")
     }
 
     internationalSnapshot["LocaleName"] := StrGet(userDefaultLocaleNameBuffer, "UTF-16")
@@ -3364,7 +3470,7 @@ GetInternationalSnapshot() {
     }
 
     if !internationalSnapshot["Geo"].Has("Nation") {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Unable to retrieve Geographical Location Identifier (GeoID).")
+        LogOperationFailed(operationTrace, A_LineNumber, "Unable to retrieve Geographical Location Identifier (GeoID).")
     }
 
     geographicalLocationIdentifier := internationalSnapshot["Geo"]["Nation"] + 0
@@ -3433,96 +3539,121 @@ GetInternationalSnapshot() {
     return internationalSnapshot
 }
 
-GetSessionStartupTime() {
+GetSystemAndSessionUptime(qpcMidpointTimestamp, utcTimestampInteger) {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("qpcMidpointTimestamp As Integer, utcTimestampInteger As Integer [Constraint: Integer UTC Timestamp]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [qpcMidpointTimestamp, utcTimestampInteger])
 
-    tokenQuery      := 0x0008
-    tokenStatistics := 10
+    currentProcess            := DllCall("GetCurrentProcess", "Ptr")
+    tokenQuery                := 0x0008
+    tokenHandle               := 0
+    openProcessTokenSucceeded := DllCall("advapi32\OpenProcessToken", "Ptr", currentProcess, "UInt", tokenQuery, "Ptr*", &tokenHandle)
+    tokenStatistics           := 10
+    requiredSize              := 0
+    authenticationId          := ""
 
-    sessionStartupTime := ""
-    tokenHandle        := 0
-    requiredSize       := 0
-
-    currentProcess := DllCall("GetCurrentProcess", "Ptr")
-
-    openProcessTokenAndRetrieveInformationSuccessfully := DllCall("advapi32\OpenProcessToken", "Ptr", currentProcess, "UInt", tokenQuery, "Ptr*", &tokenHandle)
-
-    if !openProcessTokenAndRetrieveInformationSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to open process token and retrieve information. [advapi32\OpenProcessToken" . ", System Error Code: " . A_LastError . "]")
+    if !openProcessTokenSucceeded {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to open process token and retrieve information. [advapi32\OpenProcessToken, System Error Code: " . A_LastError . "]")
     }
-
-    DllCall("advapi32\GetTokenInformation", "Ptr", tokenHandle, "UInt", tokenStatistics, "Ptr", 0, "UInt", 0, "UInt*", &requiredSize)
-    if A_LastError != 122 {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to retrieve information from token. [advapi32\GetTokenInformation" . ", System Error Code: " . A_LastError . "]")
-    }
-
-    statisticsBuffer := Buffer(requiredSize, 0)
-
-    tokenStatisticsRetrievedSuccessfully := DllCall("advapi32\GetTokenInformation", "Ptr", tokenHandle, "UInt", tokenStatistics, "Ptr", statisticsBuffer, "UInt", requiredSize, "UInt*", &requiredSize)
-    if !tokenStatisticsRetrievedSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to retrieve statistics from token. [advapi32\GetTokenInformation" . ", System Error Code: " . A_LastError . "]")
-    }
-
-    authenticationId := NumGet(statisticsBuffer, 8, "UInt64")
 
     try {
-        windowsManagementInstrumentationLocator := ComObject("WbemScripting.SWbemLocator")
-        windowsManagementInstrumentationService := windowsManagementInstrumentationLocator.ConnectServer(".", "ROOT\CIMV2")
-        windowsManagementInstrumentationService.Security_.ImpersonationLevel := 3
-
-        win32LogonSessionQuery := "
-        (
-            SELECT
-                StartTime
-            FROM
-                Win32_LogonSession
-            WHERE
-                LogonId =
-        )" . " '" . authenticationId . "'"
-
-        for currentSession in windowsManagementInstrumentationService.ExecQuery(win32LogonSessionQuery) {
-            if currentSession.StartTime {
-                timeStamp        := currentSession.StartTime
-                sessionLocalTime := SubStr(timeStamp, 1, 14)
-
-                offset := unset
-                if RegExMatch(timeStamp, "([+-])(\d{3})$", &offset) {
-                    utcOffsetMinutes := offset[2] + 0
-
-                    if offset[1] = "-" {
-                        utcOffsetMinutes := -utcOffsetMinutes
-                    }
-
-                    sessionStartupTime := DateAdd(sessionLocalTime, -utcOffsetMinutes, "Minutes")
-                } else {
-                    LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to convert logon session date and time to UTC. Session Local Time: " . sessionLocalTime . ". Offset: " . (IsSet(offset) ? offset[0] : "N/A") . ".")
-                }
-
-                break
-            }
+        DllCall("advapi32\GetTokenInformation", "Ptr", tokenHandle, "UInt", tokenStatistics, "Ptr", 0, "UInt", 0, "UInt*", &requiredSize)
+        if A_LastError != 122 {
+            LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve information from token. [advapi32\GetTokenInformation, System Error Code: " . A_LastError . "]")
         }
-    }  catch as queryError {
-        LogConclusion("Failed", logConclusionData, queryError.Line, queryError.Message)
+
+        statisticsBuffer := Buffer(requiredSize, 0)
+        tokenStatisticsRetrievedSuccessfully := DllCall("advapi32\GetTokenInformation", "Ptr", tokenHandle, "UInt", tokenStatistics, "Ptr", statisticsBuffer, "UInt", requiredSize, "UInt*", &requiredSize)
+
+        if !tokenStatisticsRetrievedSuccessfully {
+            LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve statistics from token. [advapi32\GetTokenInformation, System Error Code: " . A_LastError . "]")
+        }
+
+        authenticationId := NumGet(statisticsBuffer, 8, "UInt64")
     } finally {
         if tokenHandle {
             DllCall("CloseHandle", "Ptr", tokenHandle)
         }
     }
 
-    return sessionStartupTime
+    sessionStartupTime         := ""
+    sessionStartupMilliseconds := 0
+
+    try {
+        windowsManagementInstrumentationLocator := ComObject("WbemScripting.SWbemLocator")
+        windowsManagementInstrumentationService := windowsManagementInstrumentationLocator.ConnectServer(".", "ROOT\CIMV2")
+        windowsManagementInstrumentationService.Security_.ImpersonationLevel := 3
+        win32LogonSessionQuery := "
+            (
+                SELECT
+                    StartTime
+                FROM
+                    Win32_LogonSession
+                WHERE
+                    LogonId =
+            )" . " '" . authenticationId . "'"
+
+        for currentSession in windowsManagementInstrumentationService.ExecQuery(win32LogonSessionQuery) {
+            if currentSession.StartTime {
+                rawSessionTimestamp := currentSession.StartTime
+
+                timestampMatch := unset
+                if RegExMatch(rawSessionTimestamp, "^(\d{14})\.(\d{3})\d{3}([+-])(\d{3})$", &timestampMatch) {
+                    sessionLocalTime           := timestampMatch[1]
+                    sessionStartupMilliseconds := timestampMatch[2] + 0
+                    utcOffsetMinutes           := timestampMatch[4] + 0
+
+                    if timestampMatch[3] = "-" {
+                        utcOffsetMinutes := -utcOffsetMinutes
+                    }
+
+                    sessionStartupTime := DateAdd(sessionLocalTime, -utcOffsetMinutes, "Minutes")
+                } else {
+                    LogOperationFailed(operationTrace, A_LineNumber, "Failed to parse logon session date and time to UTC. Raw Timestamp: " . rawSessionTimestamp . ".")
+                }
+
+                break
+            }
+        }
+    } catch as queryError {
+        LogOperationFailed(operationTrace, queryError.Line, queryError.Message)
+    }
+
+    if sessionStartupTime = "" {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve a valid logon session start time for LogonId: " . authenticationId . ".")
+    }
+
+    computerUptimeInSecondsExact := qpcMidpointTimestamp / system["Environment"]["QPC Frequency"]
+    computerUptimeInMilliseconds := Round(computerUptimeInSecondsExact * 1000)
+    computerUptimeInSeconds      := Round(computerUptimeInSecondsExact)
+
+    currentUtcTimestampSeconds   := SubStr(utcTimestampInteger, 1, 14)
+    currentUtcMilliseconds       := Mod(utcTimestampInteger, 1000)
+    rawSessionUptimeInSeconds    := DateDiff(currentUtcTimestampSeconds, sessionStartupTime, "Seconds")
+    sessionUptimeInMilliseconds  := (rawSessionUptimeInSeconds * 1000) + (currentUtcMilliseconds - sessionStartupMilliseconds)
+    sessionUptimeInSeconds       := Round(sessionUptimeInMilliseconds / 1000)
+
+    uptimeTelemetry := Map(
+        "Session Startup Time",            sessionStartupTime,
+        "Session Startup Milliseconds",    sessionStartupMilliseconds,
+        "Computer Uptime in Seconds",      computerUptimeInSeconds,
+        "Computer Uptime in Milliseconds", computerUptimeInMilliseconds,
+        "Session Uptime in Seconds",       sessionUptimeInSeconds,
+        "Session Uptime in Milliseconds",  sessionUptimeInMilliseconds
+    )
+
+    return uptimeTelemetry
 }
 
 GetMemorySizeAndType() {
@@ -3531,18 +3662,18 @@ GetMemorySizeAndType() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     if !system["Configuration"]["Settings"]["Advanced Mode"] {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Method requires Advanced Mode to run.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Method requires Advanced Mode to run.")
     }
 
     ramValues := Map()
@@ -3561,7 +3692,7 @@ GetMemorySizeAndType() {
 
     retrievedTheAmountOfRamPhysicallyInstalledSuccessfully := DllCall("Kernel32\GetPhysicallyInstalledSystemMemory", "UInt64*", &installedKilobytes, "Int")
     if !retrievedTheAmountOfRamPhysicallyInstalledSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to retrieve the amount of RAM that is physically installed on the computer. [Kernel32\GetPhysicallyInstalledSystemMemory" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve the amount of RAM that is physically installed on the computer. [Kernel32\GetPhysicallyInstalledSystemMemory" . ", System Error Code: " . A_LastError . "]")
     }
 
     installedMemorySizeInGigabytes := (installedKilobytes > 0) ? (installedKilobytes // 1048576) : 0
@@ -3785,15 +3916,15 @@ GetMotherboard() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     rawManufacturer := ""
     rawProduct      := ""
@@ -3860,15 +3991,15 @@ GetOperatingSystem() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     currentVersionRegistryKey := "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
 
@@ -3886,7 +4017,7 @@ GetOperatingSystem() {
     }
 
     if currentBuildNumber = 0 {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Unable to retrieve Build Number from the registry.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Unable to retrieve Build Number from the registry.")
     }
 
     switch {
@@ -3946,15 +4077,15 @@ GetTimeoutBeforeLockInSeconds() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     effectiveTimeout := 0
 
@@ -3990,15 +4121,15 @@ GetTimeZone() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     static bufferSize            := 432
     static biasOffset            := 0
@@ -4033,7 +4164,7 @@ GetTimeZone() {
     }
 
     if timeZoneKeyName = "" {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to retrieve a valid Time Zone Key Name.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve a valid Time Zone Key Name.")
     }
 
     timeZonesBaseKey        := "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Time Zones\"
@@ -4087,15 +4218,15 @@ GetWindowsInstallationDateUtcTimestamp() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     registryKeySystemSetup    := "HKEY_LOCAL_MACHINE\SYSTEM\Setup"
     registryKeyCurrentVersion := "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
@@ -4145,7 +4276,7 @@ GetWindowsInstallationDateUtcTimestamp() {
         }
 
         if (!IsSet(installDateSeconds) || installDateSeconds <= 0) {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "No valid InstallDate found in any source.")
+            LogOperationFailed(operationTrace, A_LineNumber, "No valid InstallDate found in any source.")
         }
     }
 
@@ -4164,15 +4295,15 @@ GetDriveSpaceSnapshot(driveLetter) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("driveLetter As String [Constraint: Drive Letter]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [driveLetter])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [driveLetter])
 
     driveLetter := StrUpper(driveLetter)
     if StrLen(driveLetter) = 1 {
@@ -4185,7 +4316,7 @@ GetDriveSpaceSnapshot(driveLetter) {
 
     freeDiskSpaceRetrievedSuccessfully := DllCall("Kernel32\GetDiskFreeSpaceExW", "Str", driveLetter, "Int64*", &freeBytesAvailableToCaller, "Int64*", &totalNumberOfBytes, "Int64*", &totalNumberOfFreeBytes, "Int")
     if !freeDiskSpaceRetrievedSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to retrieve disk volume information. [Kernel32\GetDiskFreeSpaceExW" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve disk volume information. [Kernel32\GetDiskFreeSpaceExW" . ", System Error Code: " . A_LastError . "]")
     }
 
     bytesPerGB  := 1000000000
@@ -4216,7 +4347,7 @@ GetDriveSpaceSnapshot(driveLetter) {
 
     freeSizeFormattedSuccessfully := DllCall("Shlwapi\StrFormatByteSizeW", "Int64", freeBytesAvailableToCaller, "Ptr", formattedFreeSizeBuffer.Ptr, "Int", 64, "Ptr")
     if !freeSizeFormattedSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to format the amount of free space available on disk volume. [Shlwapi\StrFormatByteSizeW" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to format the amount of free space available on disk volume. [Shlwapi\StrFormatByteSizeW" . ", System Error Code: " . A_LastError . "]")
     }
 
     windowsFreeSizeFormatted := StrGet(formattedFreeSizeBuffer, "UTF-16")
@@ -4225,7 +4356,7 @@ GetDriveSpaceSnapshot(driveLetter) {
 
     totalSizeFormattedSuccessfully := DllCall("Shlwapi\StrFormatByteSizeW", "Int64", totalNumberOfBytes, "Ptr", formattedTotalSizeBuffer.Ptr, "Int", 64, "Ptr")
     if !totalSizeFormattedSuccessfully {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to format the amount of total space available on disk volume. [Shlwapi\StrFormatByteSizeW" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to format the amount of total space available on disk volume. [Shlwapi\StrFormatByteSizeW" . ", System Error Code: " . A_LastError . "]")
     }
 
     windowsTotalSizeFormatted := StrGet(formattedTotalSizeBuffer, "UTF-16")
@@ -4262,15 +4393,15 @@ GetSystemResourceSnapshot() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     pointerSizeInBytes   := A_PtrSize
     structureSizeInBytes := 4 + (pointerSizeInBytes = 8 ? 4 : 0) + (10 * pointerSizeInBytes) + (3 * 4)
@@ -4284,7 +4415,7 @@ GetSystemResourceSnapshot() {
 
     getPerformanceInfoSucceeded := DllCall("Psapi\GetPerformanceInfo", "Ptr", performanceInformationBuffer.Ptr, "UInt", structureSizeInBytes, "Int")
     if !getPerformanceInfoSucceeded {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to retrieve system performance information. [Psapi\GetPerformanceInfo" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve system performance information. [Psapi\GetPerformanceInfo" . ", System Error Code: " . A_LastError . "]")
     }
 
     offsetInBytes := 4

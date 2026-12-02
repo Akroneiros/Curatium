@@ -15,9 +15,9 @@ RegisterApplications() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -29,7 +29,8 @@ RegisterApplications() {
             "Log to Execution Log", Map("Default", 1, "Floor", 0, "Ceiling", 1)
         ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [], "Register Applications")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [], "Register Applications")
+    operationTrace := LogOperationBegan(operationTrace)
 
     global applicationRegistry
 
@@ -704,7 +705,7 @@ RegisterApplications() {
                     Sleep(excelTinyDelay + excelTinyDelay)
 
                     if excelWorksheet.Range("A1").Value != "Cell" {
-                        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to execute Excel Macro Code.")
+                        LogOperationFailed(operationTrace, A_LineNumber, "Failed to execute Excel Macro Code.")
                     }
 
                     application["Cell Styles VBA"]   := ""
@@ -860,7 +861,7 @@ RegisterApplications() {
         BatchAppendExecutionLog(installedApplications)
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 ; **************************** ;
@@ -873,9 +874,9 @@ CloseApplication(applicationName) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -884,7 +885,9 @@ CloseApplication(applicationName) {
             "Timeout", Map("Default", 10, "Floor", 1, "Ceiling", 120)
         ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [applicationName], "Close Application (" . applicationName . ")")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [applicationName], "Close Application")
+    overlayValue   := "Close Application (" . applicationName . ")"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     settings := methodRegistry[methodName]["Settings"]
 
@@ -898,24 +901,24 @@ CloseApplication(applicationName) {
     }
 
     if !ProcessExist(executableName) {
-        LogConclusion("Skipped", logConclusionData)
+        LogOperationSkipped(operationTrace)
         return
     }
 
     Sleep(tinyDelay)
 
     if !ProcessExist(executableName) {
-        LogConclusion("Skipped", logConclusionData)
+        LogOperationSkipped(operationTrace)
         return
     }
 
     ProcessClose(executableName)
 
     if ProcessWaitClose(executableName, timeout) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Process did not close within the timeout of " . timeout . " seconds.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Process did not close within the timeout of " . timeout . " seconds.")
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 StartOfficeApplication(applicationName, filePath := "") {
@@ -924,13 +927,13 @@ StartOfficeApplication(applicationName, filePath := "") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    static applicationNameWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}", "{7}", "{8}"', "Access", "Excel", "Outlook", "PowerPoint", "Project", "Publisher", "Visio", "Word")
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        applicationNameWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}", "{7}", "{8}"', "Access", "Excel", "Outlook", "PowerPoint", "Project", "Publisher", "Visio", "Word")
         RegisterMethod("applicationName As String [Whitelist: " . applicationNameWhitelist . "], filePath As String [Optional] [Constraint: Path]", methodName, A_LineFile, A_LineNumber + 7, Map(
             "Max Attempts", Map("Default", 4, "Floor", 1, "Ceiling", 16),
             "Tiny Delay", Map("Default", 32, "Floor", 16, "Ceiling", 128),
@@ -938,7 +941,7 @@ StartOfficeApplication(applicationName, filePath := "") {
             "Window Timeout in Seconds", Map("Default", 2, "Floor", 1, "Ceiling", 8)
         ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [applicationName, filePath])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [applicationName, filePath])
 
     global applicationRegistry
 
@@ -952,10 +955,10 @@ StartOfficeApplication(applicationName, filePath := "") {
     switch applicationName {
         case "Access", "Excel", "Outlook", "PowerPoint", "Project", "Publisher", "Visio", "Word":
             if !(applicationRegistry.Has(applicationName) && applicationRegistry[applicationName]["Installed"]) {
-                LogConclusion("Failed", logConclusionData, A_LineNumber, "The application " . applicationName . " is not available.")
+                LogOperationFailed(operationTrace, A_LineNumber, "The application " . applicationName . " is not available.")
             }
         default:
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "The application " . applicationName . " is not supported.")
+            LogOperationFailed(operationTrace, A_LineNumber, "The application " . applicationName . " is not supported.")
     }
 
     if ProcessExist(applicationRegistry[applicationName]["Executable Filename"]) {
@@ -984,7 +987,7 @@ StartOfficeApplication(applicationName, filePath := "") {
             break
         } catch as failedToStartOfficeApplicationError {
             if attempts = maxAttempts {
-                LogConclusion("Failed", logConclusionData, failedToStartOfficeApplicationError.Line, failedToStartOfficeApplicationError.Message)
+                LogOperationFailed(operationTrace, failedToStartOfficeApplicationError.Line, failedToStartOfficeApplicationError.Message)
             }
 
             Sleep(longDelay)
@@ -994,13 +997,13 @@ StartOfficeApplication(applicationName, filePath := "") {
     switch applicationName {
         case "Access":
             if filePath = "" {
-                LogConclusion("Failed", logConclusionData, A_LineNumber, "Can't create new database for Access, an existing one must be provided via filePath.")
+                LogOperationFailed(operationTrace, A_LineNumber, "Can't create new database for Access, an existing one must be provided via filePath.")
             }
 
             try {
                 officeApplication.OpenCurrentDatabase(filePath)
             } catch as failedToOpenAccessDatabaseError {
-                LogConclusion("Failed", logConclusionData, failedToOpenAccessDatabaseError.Line, failedToOpenAccessDatabaseError.Message)
+                LogOperationFailed(operationTrace, failedToOpenAccessDatabaseError.Line, failedToOpenAccessDatabaseError.Message)
             }
         case "Excel":
             try {
@@ -1010,11 +1013,11 @@ StartOfficeApplication(applicationName, filePath := "") {
                     officeApplication.Workbooks.Open(filePath, 0)
                 }
             } catch as failedToAddOrOpenExcelWorkbookError {
-                LogConclusion("Failed", logConclusionData, failedToAddOrOpenExcelWorkbookError.Line, failedToAddOrOpenExcelWorkbookError.Message)
+                LogOperationFailed(operationTrace, failedToAddOrOpenExcelWorkbookError.Line, failedToAddOrOpenExcelWorkbookError.Message)
             }
         case "Outlook":
             if filePath != "" {
-                LogConclusion("Failed", logConclusionData, A_LineNumber, "Can't start Outlook by opening an e-mail, must start without a filePath.")
+                LogOperationFailed(operationTrace, A_LineNumber, "Can't start Outlook by opening an e-mail, must start without a filePath.")
             }
 
             try {
@@ -1025,7 +1028,7 @@ StartOfficeApplication(applicationName, filePath := "") {
                     outlookInboxFolder.Display()
                 }
             } catch as failedToDisplayOutlookExplorerError {
-                LogConclusion("Failed", logConclusionData, failedToDisplayOutlookExplorerError.Line, failedToDisplayOutlookExplorerError.Message)
+                LogOperationFailed(operationTrace, failedToDisplayOutlookExplorerError.Line, failedToDisplayOutlookExplorerError.Message)
             }
         case "PowerPoint":
             try {
@@ -1035,7 +1038,7 @@ StartOfficeApplication(applicationName, filePath := "") {
                     officeApplication.Presentations.Open(filePath)
                 }
             } catch as failedToAddOrOpenPowerPointPresentationError {
-                LogConclusion("Failed", logConclusionData, failedToAddOrOpenPowerPointPresentationError.Line, failedToAddOrOpenPowerPointPresentationError.Message)
+                LogOperationFailed(operationTrace, failedToAddOrOpenPowerPointPresentationError.Line, failedToAddOrOpenPowerPointPresentationError.Message)
             }
         case "Project":
             try {
@@ -1045,7 +1048,7 @@ StartOfficeApplication(applicationName, filePath := "") {
                     officeApplication.FileOpen(filePath)
                 }
             } catch as failedToAddOrOpenProjectFileError {
-                LogConclusion("Failed", logConclusionData, failedToAddOrOpenProjectFileError.Line, failedToAddOrOpenProjectFileError.Message)
+                LogOperationFailed(operationTrace, failedToAddOrOpenProjectFileError.Line, failedToAddOrOpenProjectFileError.Message)
             }
         case "Publisher":
             try {
@@ -1055,7 +1058,7 @@ StartOfficeApplication(applicationName, filePath := "") {
                     officeApplication.Open(filePath, false)
                 }
             } catch as failedToAddOrOpenPublisherPublicationError {
-                LogConclusion("Failed", logConclusionData, failedToAddOrOpenPublisherPublicationError.Line, failedToAddOrOpenPublisherPublicationError.Message)
+                LogOperationFailed(operationTrace, failedToAddOrOpenPublisherPublicationError.Line, failedToAddOrOpenPublisherPublicationError.Message)
             }
         case "Visio":
             try {
@@ -1065,7 +1068,7 @@ StartOfficeApplication(applicationName, filePath := "") {
                     officeApplication.Documents.Open(filePath)
                 }
             } catch as failedToAddOrOpenVisioDocumentError {
-                LogConclusion("Failed", logConclusionData, failedToAddOrOpenVisioDocumentError.Line, failedToAddOrOpenVisioDocumentError.Message)
+                LogOperationFailed(operationTrace, failedToAddOrOpenVisioDocumentError.Line, failedToAddOrOpenVisioDocumentError.Message)
             }
         case "Word":
             try {
@@ -1075,7 +1078,7 @@ StartOfficeApplication(applicationName, filePath := "") {
                     officeApplication.Documents.Open(filePath, 0)
                 }
             } catch as failedToAddOrOpenWordDocumentError {
-                LogConclusion("Failed", logConclusionData, failedToAddOrOpenWordDocumentError.Line, failedToAddOrOpenWordDocumentError.Message)
+                LogOperationFailed(operationTrace, failedToAddOrOpenWordDocumentError.Line, failedToAddOrOpenWordDocumentError.Message)
             }
     }
 
@@ -1090,7 +1093,7 @@ StartOfficeApplication(applicationName, filePath := "") {
 
     while !officeWindowHandle {
         if DllCall("Kernel32\GetTickCount64", "UInt64") - windowWaitStartTickCount > windowTimeoutInSeconds * 1000 {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, applicationName . " window handle stayed at 0.")
+            LogOperationFailed(operationTrace, A_LineNumber, applicationName . " window handle stayed at 0.")
         }
 
         try {
@@ -1127,7 +1130,7 @@ StartOfficeApplication(applicationName, filePath := "") {
     }
 
     if !WinWait("ahk_id " . officeWindowHandle, , windowTimeoutInSeconds) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, applicationName . " window was not available to AutoHotkey within the timeout.")
+        LogOperationFailed(operationTrace, A_LineNumber, applicationName . " window was not available to AutoHotkey within the timeout.")
     }
 
     applicationRegistry[applicationName]["Process Identifier"] := WinGetPID("ahk_id " . officeWindowHandle)
@@ -1146,18 +1149,19 @@ ExcelStartingRun(documentName, saveDirectory, code, spreadsheetOperationsTemplat
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    overlayValue      := (displayName = "" ? documentName : displayName) . " Excel Starting Run"
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("documentName As String, saveDirectory As String [Constraint: Directory], code As String, spreadsheetOperationsTemplate As Map, displayName As String [Optional]", methodName, A_LineFile, A_LineNumber + 4, Map(
             "Seconds to Wait for Excel to Close", Map("Default", 8, "Floor", 1, "Ceiling", 60)
         ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [documentName, saveDirectory, code, spreadsheetOperationsTemplate, displayName], overlayValue)
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [documentName, saveDirectory, code, spreadsheetOperationsTemplate, displayName], "Excel Starting Run")
+    overlayValue   := (displayName = "" ? documentName : displayName) . " Excel Starting Run"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     settings := methodRegistry[methodName]["Settings"]
 
@@ -1165,7 +1169,7 @@ ExcelStartingRun(documentName, saveDirectory, code, spreadsheetOperationsTemplat
 
     applicationName := "Excel"
     if !(applicationRegistry.Has(applicationName) && applicationRegistry[applicationName]["Installed"]) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "The application " . applicationName . " is not available.")
+        LogOperationFailed(operationTrace, A_LineNumber, "The application " . applicationName . " is not available.")
     }
 
     excelFilePath    := SearchForUniqueFileInDirectory(documentName, saveDirectory, "xlsx")
@@ -1175,13 +1179,13 @@ ExcelStartingRun(documentName, saveDirectory, code, spreadsheetOperationsTemplat
         try {
             FileDelete(excelFilePath)
         } catch as excelFileDeleteFailedError {
-            LogConclusion("Failed", logConclusionData, excelFileDeleteFailedError.Line, excelFileDeleteFailedError.Message)
+            LogOperationFailed(operationTrace, excelFileDeleteFailedError.Line, excelFileDeleteFailedError.Message)
         }
 
         try {
             FileDelete(sentinelFilePath)
         } catch as sentinelFileDeleteFailedError {
-            LogConclusion("Failed", logConclusionData, sentinelFileDeleteFailedError.Line, sentinelFileDeleteFailedError.Message)
+            LogOperationFailed(operationTrace, sentinelFileDeleteFailedError.Line, sentinelFileDeleteFailedError.Message)
         }
 
         excelFilePath := ""
@@ -1189,12 +1193,12 @@ ExcelStartingRun(documentName, saveDirectory, code, spreadsheetOperationsTemplat
         try {
             FileDelete(sentinelFilePath)
         } catch as sentinelFileDeleteFailedError {
-            LogConclusion("Failed", logConclusionData, sentinelFileDeleteFailedError.Line, sentinelFileDeleteFailedError.Message)
+            LogOperationFailed(operationTrace, sentinelFileDeleteFailedError.Line, sentinelFileDeleteFailedError.Message)
         }
     }
 
     if excelFilePath != "" {
-        LogConclusion("Skipped", logConclusionData)
+        LogOperationSkipped(operationTrace)
         return
     }
 
@@ -1205,7 +1209,7 @@ ExcelStartingRun(documentName, saveDirectory, code, spreadsheetOperationsTemplat
         sentinelFileHandle.Write(system["Runtime"]["Run Identifier"])
         sentinelFileHandle.Close()
     } catch as sentinelFileWriteError {
-        LogConclusion("Failed", logConclusionData, sentinelFileWriteError.Line, sentinelFileWriteError.Message)
+        LogOperationFailed(operationTrace, sentinelFileWriteError.Line, sentinelFileWriteError.Message)
     }
 
     excelApplication  := StartOfficeApplication("Excel")
@@ -1214,7 +1218,7 @@ ExcelStartingRun(documentName, saveDirectory, code, spreadsheetOperationsTemplat
     OpenVisualBasicEditorAndRunCode(excelApplication, combinedExcelCode)
     waitForExcelToCloseResults := WaitForExcelToClose()
     if !waitForExcelToCloseResults["Success"] {
-        LogConclusion("Failed", logConclusionData, A_LineNumber - 2, waitForExcelToCloseResults["Error Message"])
+        LogOperationFailed(operationTrace, A_LineNumber - 2, waitForExcelToCloseResults["Error Message"])
     }
     try {
         excelApplication := 0
@@ -1224,10 +1228,10 @@ ExcelStartingRun(documentName, saveDirectory, code, spreadsheetOperationsTemplat
     try {
         FileDelete(sentinelFilePath)
     } catch as sentinelFileDeleteFailedError {
-        LogConclusion("Failed", logConclusionData, sentinelFileDeleteFailedError.Line, sentinelFileDeleteFailedError.Message)
+        LogOperationFailed(operationTrace, sentinelFileDeleteFailedError.Line, sentinelFileDeleteFailedError.Message)
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 ExcelExtensionRun(documentName, saveDirectory, code, spreadsheetOperationsTemplate, displayName := "", foundationCheckpointsCondition := "", augmentationCheckpointsCondition := "") {
@@ -1236,26 +1240,27 @@ ExcelExtensionRun(documentName, saveDirectory, code, spreadsheetOperationsTempla
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    overlayValue      := (displayName = "" ? documentName : displayName) . " Excel Extension Run"
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("documentName As String, saveDirectory As String [Constraint: Directory], code As String, spreadsheetOperationsTemplate As Map, displayName As String [Optional], " .
-            "foundationCheckpointsCondition As String [Optional], augmentationCheckpointsCondition As String [Optional]", methodName, A_LineFile, A_LineNumber + 5, Map(
+            "foundationCheckpointsCondition As String [Optional], augmentationCheckpointsCondition As String [Optional]", methodName, A_LineFile, A_LineNumber + 6, Map(
                 "Max Attempts", Map("Default", 4, "Floor", 1, "Ceiling", 16, "Delta", 1),
                 "Medium Delay", Map("Default", 1024, "Floor", 256, "Ceiling", 4096),
                 "Seconds to Wait for Excel to Close", Map("Default", 8, "Floor", 1, "Ceiling", 60)
             ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"),
-        [documentName, saveDirectory, code, spreadsheetOperationsTemplate, displayName, foundationCheckpointsCondition, augmentationCheckpointsCondition], overlayValue)
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"),
+        [documentName, saveDirectory, code, spreadsheetOperationsTemplate, displayName, foundationCheckpointsCondition, augmentationCheckpointsCondition], "Excel Extension Run")
+    overlayValue   := (displayName = "" ? documentName : displayName) . " Excel Extension Run"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     applicationName := "Excel"
     if !(applicationRegistry.Has(applicationName) && applicationRegistry[applicationName]["Installed"]) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "The application " . applicationName . " is not available.")
+        LogOperationFailed(operationTrace, A_LineNumber, "The application " . applicationName . " is not available.")
     }
 
     settings := methodRegistry[methodName]["Settings"]
@@ -1266,7 +1271,7 @@ ExcelExtensionRun(documentName, saveDirectory, code, spreadsheetOperationsTempla
 
     excelFilePath := SearchForUniqueFileInDirectory(documentName, saveDirectory, "xlsx")
     if excelFilePath = "" {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, 'Parameter "' . "documentName" . '" failed validation. ' . "Unable to find file.")
+        LogOperationFailed(operationTrace, A_LineNumber, 'Parameter "' . "documentName" . '" failed validation. ' . "Unable to find file.")
     }
 
     attempts           := 0
@@ -1311,11 +1316,11 @@ ExcelExtensionRun(documentName, saveDirectory, code, spreadsheetOperationsTempla
             }
 
             if !IsSet(aboutWorksheet) && (foundationCheckpointsCondition != "" || augmentationCheckpointsCondition != "") {
-                LogConclusion("Failed", logConclusionData, A_LineNumber, "Worksheet About not found with conditions passed in.")
+                LogOperationFailed(operationTrace, A_LineNumber, "Worksheet About not found with conditions passed in.")
             }
 
             if foundationCheckpointsCondition = "" && augmentationCheckpointsCondition != "" {
-                LogConclusion("Failed", logConclusionData, A_LineNumber, "If conditions for Augmentation Checkpoints are present it also requires conditions for Foundation Checkpoints.")
+                LogOperationFailed(operationTrace, A_LineNumber, "If conditions for Augmentation Checkpoints are present it also requires conditions for Foundation Checkpoints.")
             }
 
             aboutWorksheet := unset
@@ -1372,7 +1377,7 @@ ExcelExtensionRun(documentName, saveDirectory, code, spreadsheetOperationsTempla
 
             Sleep(mediumDelay)
 
-            LogConclusion("Skipped", logConclusionData)
+            LogOperationSkipped(operationTrace)
             break
         }
 
@@ -1383,7 +1388,7 @@ ExcelExtensionRun(documentName, saveDirectory, code, spreadsheetOperationsTempla
         OpenVisualBasicEditorAndRunCode(excelApplication, combinedExcelCode)
         waitForExcelToCloseResults := WaitForExcelToClose()
         if !waitForExcelToCloseResults["Success"] {
-            LogConclusion("Failed", logConclusionData, A_LineNumber - 2, waitForExcelToCloseResults["Error Message"])
+            LogOperationFailed(operationTrace, A_LineNumber - 2, waitForExcelToCloseResults["Error Message"])
         }
         try {
             excelApplication := 0
@@ -1392,12 +1397,12 @@ ExcelExtensionRun(documentName, saveDirectory, code, spreadsheetOperationsTempla
         documentHashAfter := GetFileHash(excelFilePath, "SHA-256")
 
         if documentHashBefore != documentHashAfter {
-            LogConclusion("Completed", logConclusionData)
+            LogOperationCompleted(operationTrace)
             break
         }
 
         if attempts = maxAttempts {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to open Excel document and run code in " . maxAttempts . " attempts.")
+            LogOperationFailed(operationTrace, A_LineNumber, "Failed to open Excel document and run code in " . maxAttempts . " attempts.")
         }
     }
 }
@@ -1408,23 +1413,25 @@ OpenVisualBasicEditorAndRunCode(excelApplication, code) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("excelApplication As Object, code As String", methodName, A_LineFile, A_LineNumber + 6, Map(
+        RegisterMethod("excelApplication As Object [Constraint: COM Object], code As String", methodName, A_LineFile, A_LineNumber + 6, Map(
             "Max Attempts", Map("Default", 4, "Floor", 1, "Ceiling", 16, "Delta", 1),
             "Tiny Delay", Map("Default", 64, "Floor", 16, "Ceiling", 192, "Delta", 32),
             "Short Delay", Map("Default", 384, "Floor", 128, "Ceiling", 1280, "Delta", 64)
         ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [excelApplication, code], "Open Visual Basic Editor and Run Code (Length: " . StrLen(code) . ")")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [excelApplication, code], "Open Visual Basic Editor and Run Code")
+    overlayValue   := "Open Visual Basic Editor and Run Code (Length: " . StrLen(code) . ")"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     applicationName := "Excel"
     if !(applicationRegistry.Has(applicationName) && applicationRegistry[applicationName]["Installed"]) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "The application " . applicationName . " is not available.")
+        LogOperationFailed(operationTrace, A_LineNumber, "The application " . applicationName . " is not available.")
     }
 
     settings := methodRegistry[methodName]["Settings"]
@@ -1465,7 +1472,7 @@ OpenVisualBasicEditorAndRunCode(excelApplication, code) {
             tinyDelay  := tinyDelay + (attempts * methodRegistry[methodName]["Settings"]["Tiny Delay"]["Delta"])
             shortDelay := shortDelay + (attempts * methodRegistry[methodName]["Settings"]["Short Delay"]["Delta"])
 
-            logConclusionData["Context"] := "Failed on attempt " . attempts . " of " . maxAttempts . ". Tiny delay was " . tinyDelay . " milliseconds. Short delay was " . shortDelay . " milliseconds."
+            operationTrace["Context"] := "Failed on attempt " . attempts . " of " . maxAttempts . ". Tiny delay was " . tinyDelay . " milliseconds. Short delay was " . shortDelay . " milliseconds."
 
             IncreaseMethodSetting("KeyboardShortcut", "Tiny Delay")
         }
@@ -1518,7 +1525,7 @@ OpenVisualBasicEditorAndRunCode(excelApplication, code) {
 
         loopWasSuccessful := true
         if attempts >= 2 {
-            logConclusionData["Context"] := "Succeeded on attempt " . attempts . " of " . maxAttempts . ". Tiny delay is " . tinyDelay . " milliseconds. Short delay is " . shortDelay . " milliseconds."
+            operationTrace["Context"] := "Succeeded on attempt " . attempts . " of " . maxAttempts . ". Tiny delay is " . tinyDelay . " milliseconds. Short delay is " . shortDelay . " milliseconds."
 
             IncreaseMethodSetting(methodName, "Tiny Delay")
             IncreaseMethodSetting(methodName, "Short Delay")
@@ -1528,10 +1535,10 @@ OpenVisualBasicEditorAndRunCode(excelApplication, code) {
     }
 
     if !loopWasSuccessful {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to open visual basic editor and run code in " . maxAttempts . " attempts.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to open visual basic editor and run code in " . maxAttempts . " attempts.")
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 WaitForExcelToClose() {
@@ -1540,9 +1547,9 @@ WaitForExcelToClose() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1552,11 +1559,11 @@ WaitForExcelToClose() {
             "Milliseconds Between Function Key Presses", Map("Default", 60000, "Floor", 2000, "Ceiling", 898000)
         ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
     applicationName := "Excel"
     if !(applicationRegistry.Has(applicationName) && applicationRegistry[applicationName]["Installed"]) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "The application " . applicationName . " is not available.")
+        LogOperationFailed(operationTrace, A_LineNumber, "The application " . applicationName . " is not available.")
     }
 
     settings := methodRegistry[methodName]["Settings"]
@@ -1659,9 +1666,9 @@ StartSqlServerManagementStudioAndConnect() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1670,11 +1677,12 @@ StartSqlServerManagementStudioAndConnect() {
             "Seconds to Wait for Connect Window to Close", Map("Default", 60, "Floor", 1, "Ceiling", 120)
         ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [], "Start SQL Server Management Studio and Connect")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [], "Start SQL Server Management Studio and Connect")
+    operationTrace := LogOperationBegan(operationTrace)
 
     applicationName := "SQL Server Management Studio"
     if !(applicationRegistry.Has(applicationName) && applicationRegistry[applicationName]["Installed"]) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "The application " . applicationName . " is not available.")
+        LogOperationFailed(operationTrace, A_LineNumber, "The application " . applicationName . " is not available.")
     }
 
     settings := methodRegistry[methodName]["Settings"]
@@ -1689,13 +1697,13 @@ StartSqlServerManagementStudioAndConnect() {
     SendInput("{Enter}") ; Connect
 
     if !WinWaitClose("Connect ahk id " . sqlServerManagementStudioConnectToServerWindowSearchResults["Window Handle"],, secondsToWaitForConnectWindowToClose) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Connection failed.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Connection failed.")
     }
 
     sqlServerManagementStudioMainWindowSearchResults := SearchForWindow("ahk_exe " . applicationRegistry["SQL Server Management Studio"]["Executable Filename"], 60)
     ActivateWindow(sqlServerManagementStudioMainWindowSearchResults, true)
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 ExecuteSqlQueryAndSaveAsCsv(code, saveDirectory, filename) {
@@ -1704,9 +1712,9 @@ ExecuteSqlQueryAndSaveAsCsv(code, saveDirectory, filename) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1718,11 +1726,13 @@ ExecuteSqlQueryAndSaveAsCsv(code, saveDirectory, filename) {
             "Long Delay", Map("Default", 1024, "Floor", 256, "Ceiling", 6144, "Delta", 96)
         ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [code, saveDirectory, filename], "Execute SQL Query and Save (" . filename . ")")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [code, saveDirectory, filename], "Execute SQL Query and Save as CSV")
+    overlayValue   := "Execute SQL Query and Save as CSV (" . filename . ")"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     applicationName := "SQL Server Management Studio"
     if !(applicationRegistry.Has(applicationName) && applicationRegistry[applicationName]["Installed"]) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "The application " . applicationName . " is not available.")
+        LogOperationFailed(operationTrace, A_LineNumber, "The application " . applicationName . " is not available.")
     }
 
     settings := methodRegistry[methodName]["Settings"]
@@ -1745,7 +1755,7 @@ ExecuteSqlQueryAndSaveAsCsv(code, saveDirectory, filename) {
             mediumDelay := mediumDelay + (attempts * methodRegistry[methodName]["Settings"]["Medium Delay"]["Delta"])
             longDelay   := longDelay + (attempts * methodRegistry[methodName]["Settings"]["Long Delay"]["Delta"])
 
-            logConclusionData["Context"] := "Failed on attempt " . attempts . " of " . maxAttempts . ". Short delay was " . shortDelay . " milliseconds. Medium delay was " . mediumDelay . " milliseconds. Long delay was " . longDelay . " milliseconds."
+            operationTrace["Context"] := "Failed on attempt " . attempts . " of " . maxAttempts . ". Short delay was " . shortDelay . " milliseconds. Medium delay was " . mediumDelay . " milliseconds. Long delay was " . longDelay . " milliseconds."
 
             IncreaseMethodSetting("KeyboardShortcut", "Tiny Delay")
         }
@@ -1824,7 +1834,7 @@ ExecuteSqlQueryAndSaveAsCsv(code, saveDirectory, filename) {
             }
 
             if FileGetTime(savePath, "M") = previousModifiedTime {
-                LogConclusion("Failed", logConclusionData, A_LineNumber, "Timed out waiting for overwrite: " . savePath)
+                LogOperationFailed(operationTrace, A_LineNumber, "Timed out waiting for overwrite: " . savePath)
             }
 
             Sleep(mediumDelay)
@@ -1832,7 +1842,7 @@ ExecuteSqlQueryAndSaveAsCsv(code, saveDirectory, filename) {
 
         loopWasSuccessful := true
         if attempts >= 2 {
-            logConclusionData["Context"] := "Succeeded on attempt " . attempts . " of " . maxAttempts . ". Short delay is " . shortDelay . " milliseconds. Medium delay is " . mediumDelay . " milliseconds. Long delay is " . longDelay . " milliseconds."
+            operationTrace["Context"] := "Succeeded on attempt " . attempts . " of " . maxAttempts . ". Short delay is " . shortDelay . " milliseconds. Medium delay is " . mediumDelay . " milliseconds. Long delay is " . longDelay . " milliseconds."
 
             IncreaseMethodSetting(methodName, "Short Delay")
             IncreaseMethodSetting(methodName, "Medium Delay")
@@ -1843,7 +1853,7 @@ ExecuteSqlQueryAndSaveAsCsv(code, saveDirectory, filename) {
     }
 
     if !loopWasSuccessful {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to execute SQL query and save as CSV in " . maxAttempts . " attempts.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to execute SQL query and save as CSV in " . maxAttempts . " attempts.")
     }
 
     KeyboardShortcut("CTRL", "W") ; Close
@@ -1853,7 +1863,7 @@ ExecuteSqlQueryAndSaveAsCsv(code, saveDirectory, filename) {
     SendInput("{Esc}") ; Close window in the event the previous action failed.
     Sleep(shortDelay)
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 ; **************************** ;
@@ -1866,28 +1876,10 @@ ExecuteAutomationApp(appName, utcTimestamp := "") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    utcTimestampLabel := "N/A"
-    overlayValue      := Format("Execute Automation App ({})", appName)
-    if utcTimestamp != "" {
-        if ValidateDataUsingConstraint(utcTimestamp, "String", "ISO Date Time") = "" {
-            utcTimestampOverlay := utcTimestamp
-
-            utcTimestampOverlayLength := StrLen(utcTimestampOverlay)
-            if utcTimestampOverlayLength = 26 {
-                utcTimestampOverlay := SubStr(utcTimestampOverlay, 1, -7)
-            } else if utcTimestampOverlayLength = 23 {
-                utcTimestampOverlay := SubStr(utcTimestampOverlay, 1, -4)
-            }
-
-            utcTimestampLabel := Format("{} @ {} UTC", ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][FormatTime(StrReplace(StrReplace(StrReplace(utcTimestampOverlay, "-"), " "), ":"), "WDay") + 0], SubStr(utcTimestampOverlay, 12))
-        }
-
-        overlayValue := Format("Execute Automation App ({} @ {})", appName, utcTimestampLabel)
-    }
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("appName As String, utcTimestamp As String [Optional] [Constraint: ISO Date Time]", methodName, A_LineFile, A_LineNumber + 10, Map(
@@ -1900,11 +1892,18 @@ ExecuteAutomationApp(appName, utcTimestamp := "") {
             "Milliseconds Between Function Key Presses", Map("Default", 60000, "Floor", 2000, "Ceiling", 898000)
         ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [appName, utcTimestamp], overlayValue)
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [appName, utcTimestamp], "Execute Automation App")
+    overlayValue   := Format("Execute Automation App ({})", appName)
+    if utcTimestamp != "" {
+        compactUtcTimestamp := RegExReplace(SubStr(utcTimestamp, 1, 19), "\D")
+        utcTimestampLabel   := FormatTime(compactUtcTimestamp . " L1033", "dddd '@' HH:mm:ss 'UTC'")
+        overlayValue        := Format("Execute Automation App ({} @ {})", appName, utcTimestampLabel)
+    }
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     applicationName := "Toad for Oracle"
     if !(applicationRegistry.Has(applicationName) && applicationRegistry[applicationName]["Installed"]) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "The application " . applicationName . " is not available.")
+        LogOperationFailed(operationTrace, A_LineNumber, "The application " . applicationName . " is not available.")
     }
 
     settings := methodRegistry[methodName]["Settings"]
@@ -1931,12 +1930,12 @@ ExecuteAutomationApp(appName, utcTimestamp := "") {
     toadForOracleExecutableFilename := applicationRegistry["Toad for Oracle"]["Executable Filename"]
 
     if !ProcessExist(toadForOracleExecutableFilename) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Toad for Oracle process is not running.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Toad for Oracle process is not running.")
     }
 
     toadForOracleDatabaseLoginWindowSearchResults := SearchForWindow("ahk_exe " . toadForOracleExecutableFilename . " ahk_class TfrmLogin", 1)
     if toadForOracleDatabaseLoginWindowSearchResults["Success"] = true {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "No server connection is active in Toad for Oracle (Database Login window is open).")
+        LogOperationFailed(operationTrace, A_LineNumber, "No server connection is active in Toad for Oracle (Database Login window is open).")
     }
 
     toadForOracleMainWindowSearchResults := SearchForWindow("ahk_exe " . toadForOracleExecutableFilename . " ahk_class TfrmMain", 60)
@@ -1978,7 +1977,7 @@ ExecuteAutomationApp(appName, utcTimestamp := "") {
             }
 
             if DllCall("Kernel32\GetTickCount64", "UInt64") - firstSeenTickCount >= massiveDelay {
-                LogConclusion("Failed", logConclusionData, A_LineNumber, "Reconnect dialog did not close within " . Round(massiveDelay / 1000) . " seconds.")
+                LogOperationFailed(operationTrace, A_LineNumber, "Reconnect dialog did not close within " . Round(massiveDelay / 1000) . " seconds.")
             }
         }
 
@@ -2074,5 +2073,5 @@ ExecuteAutomationApp(appName, utcTimestamp := "") {
     Sleep(tinyDelay)
     PerformMouseActionAtCoordinates("Move", (Round(A_ScreenWidth/2)) . "x" . (Round(A_ScreenHeight/1.2)))
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }

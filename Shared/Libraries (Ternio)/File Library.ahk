@@ -12,21 +12,23 @@ CleanOfficeLocksInDirectory(directoryPath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("directoryPath As String [Constraint: Directory]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath], "Clean Office Locks in Directory (" . directoryPath . ")")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath], "Clean Office Locks in Directory")
+    overlayValue   := "Clean Office Locks in Directory (" . directoryPath . ")"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     deletedCount     := 0
     filesInDirectory := GetFilesFromDirectory(directoryPath, "~$*")
 
     if filesInDirectory.Length = 0 {
-        LogConclusion("Skipped", logConclusionData)
+        LogOperationSkipped(operationTrace)
         return
     }
 
@@ -37,14 +39,14 @@ CleanOfficeLocksInDirectory(directoryPath) {
             if size >= 0 && size <= 8192 {
                 FileDelete(filePath)
                 deletedCount++
-                logConclusionData["Context"] := "Office lock files deleted: " . deletedCount
+                operationTrace["Context"] := "Office lock files deleted: " . deletedCount
             }
         } catch {
             continue
         }
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 CombineCsvFilesFromPaths(paths, savePath, encoding, mode) {
@@ -53,17 +55,18 @@ CombineCsvFilesFromPaths(paths, savePath, encoding, mode) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    static encodingWhitelist := Format('"{1}", "{2}", "{3}"', "UTF-8", "UTF-8-BOM", "UTF-16 LE BOM")
-    static modeWhitelist := Format('"{1}", "{2}", "{3}", "{4}"', "Append", "Append Break", "Create", "Overwrite")
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        encodingWhitelist := Format('"{1}", "{2}", "{3}"', "UTF-8", "UTF-8-BOM", "UTF-16 LE BOM")
+        modeWhitelist := Format('"{1}", "{2}", "{3}", "{4}"', "Append", "Append Break", "Create", "Overwrite")
         RegisterMethod("paths As Array, savePath As String [Constraint: Valid Path], encoding As String [Whitelist: " . encodingWhitelist . "], mode as String [Whitelist: " . modeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [paths, savePath, encoding, mode], "Combine CSV Files from Paths")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [paths, savePath, encoding, mode], "Combine CSV Files from Paths")
+    operationTrace := LogOperationBegan(operationTrace)
 
     headerRow := unset
     dataRows  := []
@@ -71,17 +74,17 @@ CombineCsvFilesFromPaths(paths, savePath, encoding, mode) {
     for index, csvFilePath in paths {
         validation := ValidateDataUsingConstraint(csvFilePath, "String", "Path")
         if validation != "" {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "CSV file in array index " . index . " has an invalid path.")
+            LogOperationFailed(operationTrace, A_LineNumber, "CSV file in array index " . index . " has an invalid path.")
         }
 
         csvContent := ReadFile(csvFilePath)
         if csvContent = "" {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "CSV file in array index " . index . " is empty.")
+            LogOperationFailed(operationTrace, A_LineNumber, "CSV file in array index " . index . " is empty.")
         }
 
         lineParts := StrSplit(csvContent, "`n", "`r")
         if lineParts.Length < 2 {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "CSV file in array index " . index . " only contains one row.")
+            LogOperationFailed(operationTrace, A_LineNumber, "CSV file in array index " . index . " only contains one row.")
         }
 
         if index = 1 {
@@ -89,7 +92,7 @@ CombineCsvFilesFromPaths(paths, savePath, encoding, mode) {
             dataRows.Push(headerRow)
         } else {
             if headerRow != lineParts[1] {
-                LogConclusion("Failed", logConclusionData, A_LineNumber, "CSV file in array index " . index . " has a header row that isn't identical to the first CSV file.")
+                LogOperationFailed(operationTrace, A_LineNumber, "CSV file in array index " . index . " has a header row that isn't identical to the first CSV file.")
             }
         }
 
@@ -106,7 +109,7 @@ CombineCsvFilesFromPaths(paths, savePath, encoding, mode) {
 
     WriteTextToFile(combinedCsvContent, savePath, encoding, mode)
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 CopyFileToTarget(filePath, targetDirectory, findValue := "", replaceValue := "") {
@@ -115,20 +118,22 @@ CopyFileToTarget(filePath, targetDirectory, findValue := "", replaceValue := "")
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("filePath As String [Constraint: Path], targetDirectory As String [Constraint: Directory], findValue As String [Optional], replaceValue As String [Optional]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, targetDirectory, findValue, replaceValue], "Copy File to Target (" . filePath . ")")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, targetDirectory, findValue, replaceValue], "Copy File to Target")
+    overlayValue   := "Copy File to Target (" . filePath . ")"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     sourceFilename := GetPathComponents(filePath)["Filename"]
 
     if (findValue = "" && replaceValue != "") || (findValue != "" && replaceValue = "") {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Invalid find/replace combo.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Invalid find/replace combo.")
     }
 
     targetPath := targetDirectory . sourceFilename
@@ -137,7 +142,7 @@ CopyFileToTarget(filePath, targetDirectory, findValue := "", replaceValue := "")
     }
 
     if FileExist(targetPath) {
-        LogConclusion("Skipped", logConclusionData)
+        LogOperationSkipped(operationTrace)
         return
     }
 
@@ -146,10 +151,10 @@ CopyFileToTarget(filePath, targetDirectory, findValue := "", replaceValue := "")
     }
 
     if !FileExist(targetPath) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Copy did not produce target.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Copy did not produce target.")
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 DeleteFile(filePath) {
@@ -158,23 +163,25 @@ DeleteFile(filePath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("filePath As String [Constraint: Path]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath], "Delete File (" . filePath . ")")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath], "Delete File")
+    overlayValue   := "Delete File (" . filePath . ")"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     try {
         FileDelete(filePath)
     } catch as fileDeleteFailedError {
-        LogConclusion("Failed", logConclusionData, fileDeleteFailedError.Line, fileDeleteFailedError.Message)
+        LogOperationFailed(operationTrace, fileDeleteFailedError.Line, fileDeleteFailedError.Message)
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 EnsureDirectoryExists(directoryPath) {
@@ -183,28 +190,30 @@ EnsureDirectoryExists(directoryPath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("directoryPath As String [Constraint: Valid Directory]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath], "Ensure Directory Exists (" . directoryPath . ")")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath], "Ensure Directory Exists")
+    overlayValue   := "Ensure Directory Exists (" . directoryPath . ")"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     if DirExist(directoryPath) {
-        LogConclusion("Skipped", logConclusionData)
+        LogOperationSkipped(operationTrace)
         return
     }
 
     try {
         DirCreate(directoryPath)
     } catch as directoryError {
-        LogConclusion("Failed", logConclusionData, directoryError.Line, directoryError.Message)
+        LogOperationFailed(operationTrace, directoryError.Line, directoryError.Message)
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 MoveFileToDirectory(filePath, directoryPath, overwrite := false) {
@@ -213,21 +222,23 @@ MoveFileToDirectory(filePath, directoryPath, overwrite := false) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("filePath As String [Constraint: Path], directoryPath As String [Constraint: Directory], overwrite As Integer [Optional: false] [Constraint: Boolean]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, directoryPath, overwrite], "Move File to Directory (" . filePath . ")")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, directoryPath, overwrite], "Move File to Directory")
+    overlayValue   := "Move File to Directory (" . filePath . ")"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     filename   := GetPathComponents(filePath)["Filename"]
     targetPath := directoryPath . filename
 
     if !DirExist(directoryPath) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Destination directory (" . directoryPath . ") does not exist.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Destination directory (" . directoryPath . ") does not exist.")
     }
 
     if !overwrite {
@@ -235,24 +246,24 @@ MoveFileToDirectory(filePath, directoryPath, overwrite := false) {
             try {
                 FileMove(filePath, targetPath, overwrite)
             } catch as moveError {
-                LogConclusion("Failed", logConclusionData, moveError.Line, moveError.Message)
+                LogOperationFailed(operationTrace, moveError.Line, moveError.Message)
             }
 
-            LogConclusion("Completed", logConclusionData)
+            LogOperationCompleted(operationTrace)
         } else {
-            LogConclusion("Skipped", logConclusionData)
+            LogOperationSkipped(operationTrace)
         }
     } else {
         if filePath = targetPath {
-            LogConclusion("Skipped", logConclusionData)
+            LogOperationSkipped(operationTrace)
         } else {
             try {
                 FileMove(filePath, targetPath, overwrite)
             } catch as moveError {
-                LogConclusion("Failed", logConclusionData, moveError.Line, moveError.Message)
+                LogOperationFailed(operationTrace, moveError.Line, moveError.Message)
             }
 
-            LogConclusion("Completed", logConclusionData)
+            LogOperationCompleted(operationTrace)
         }
     }
 }
@@ -263,24 +274,26 @@ ReadFileOnHashMatch(filePath, expectedHash) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("filePath As String [Constraint: Path], expectedHash As String [Constraint: SHA-256]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, expectedHash], "Read File on Hash Match (" . filePath . ")")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, expectedHash], "Read File on Hash Match")
+    overlayValue   := "Read File on Hash Match (" . filePath . ")"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     fileHash := GetFileHash(filePath, "SHA-256")
     if fileHash != expectedHash {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Expected hash does not match file hash. Got " . fileHash . ".")
+        LogOperationFailed(operationTrace, A_LineNumber, "Expected hash does not match file hash. Got " . fileHash . ".")
     }
 
     fileContents := ReadFile(filePath)
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
     return fileContents
 }
 
@@ -290,15 +303,17 @@ WriteBase64IntoFileWithHash(base64Text, filePath, expectedHash) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("base64Text As String [Constraint: Base64], filePath As String [Constraint: Valid Path], expectedHash As String [Constraint: SHA-256]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [base64Text, filePath, expectedHash], "Write Base64 into File with Hash" . " (" . filePath . ")")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [base64Text, filePath, expectedHash], "Write Base64 into File with Hash")
+    overlayValue   := "Write Base64 into File with Hash" . " (" . filePath . ")"
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     requiredSizeInBytes   := 0
     decodedByteCount      := 0
@@ -317,7 +332,7 @@ WriteBase64IntoFileWithHash(base64Text, filePath, expectedHash) {
     }
 
     if !needsWrite {
-        LogConclusion("Skipped", logConclusionData)
+        LogOperationSkipped(operationTrace)
         return
     }
 
@@ -326,19 +341,19 @@ WriteBase64IntoFileWithHash(base64Text, filePath, expectedHash) {
         sizeProbeSucceeded := DllCall("Crypt32\CryptStringToBinaryW", "WStr", base64Text, "UInt", 0, "UInt", cryptStringBase64Flag, "Ptr", 0, "UInt*", &requiredSizeInBytes, "Ptr", 0, "Ptr", 0, "Int")
 
         if !sizeProbeSucceeded || requiredSizeInBytes <= 0 {
-            logConclusionData["Context"] := "CryptStringToBinaryW size probe failed or returned zero size."
+            operationTrace["Context"] := "CryptStringToBinaryW size probe failed or returned zero size."
         }
 
         decodedBinaryBuffer := Buffer(requiredSizeInBytes, 0)
         decodeCallSucceeded := DllCall("Crypt32\CryptStringToBinaryW", "WStr", base64Text, "UInt", 0, "UInt", cryptStringBase64Flag, "Ptr", decodedBinaryBuffer.Ptr, "UInt*", requiredSizeInBytes, "Ptr", 0, "Ptr", 0, "Int")
 
         if !decodeCallSucceeded {
-            logConclusionData["Context"] := "CryptStringToBinaryW decode call failed."
+            operationTrace["Context"] := "CryptStringToBinaryW decode call failed."
         }
 
         decodedByteCount := requiredSizeInBytes
         if decodedByteCount <= 0 {
-            logConclusionData["Context"] := "Decoded buffer is empty after decode."
+            operationTrace["Context"] := "Decoded buffer is empty after decode."
         }
     } catch {
         primaryDecodeSucceeded := false
@@ -358,7 +373,7 @@ WriteBase64IntoFileWithHash(base64Text, filePath, expectedHash) {
                 throw Error("Decoded byte array is empty after MSXML fallback.")
             }
         } catch as base64DecodingError {
-            LogConclusion("Failed", logConclusionData, base64DecodingError.Line, base64DecodingError.Message)
+            LogOperationFailed(operationTrace, base64DecodingError.Line, base64DecodingError.Message)
         }
 
         decodedBinaryBuffer := Buffer(decodedByteCount, 0)
@@ -389,10 +404,10 @@ WriteBase64IntoFileWithHash(base64Text, filePath, expectedHash) {
             FileDelete(temporaryFilePath)
         }
 
-        LogConclusion("Failed", logConclusionData, fileWriteOrMoveError.Line, fileWriteOrMoveError.Message)
+        LogOperationFailed(operationTrace, fileWriteOrMoveError.Line, fileWriteOrMoveError.Message)
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 WriteTextToFile(text, filePath, encoding, mode) {
@@ -401,26 +416,29 @@ WriteTextToFile(text, filePath, encoding, mode) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    static encodingWhitelist := Format('"{1}", "{2}", "{3}"', "UTF-8", "UTF-8-BOM", "UTF-16 LE BOM")
-    static modeWhitelist := Format('"{1}", "{2}", "{3}", "{4}"', "Append", "Append Break", "Create", "Overwrite")
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("text As String [Optional], filePath As String [Constraint: Valid Path], encoding As String [Whitelist: " . encodingWhitelist . "], mode as String [Whitelist: " . modeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
+        encodingWhitelist := Format('"{1}", "{2}", "{3}"', "UTF-8", "UTF-8-BOM", "UTF-16 LE BOM")
+        modeWhitelist := Format('"{1}", "{2}", "{3}", "{4}"', "Append", "Append Break", "Create", "Overwrite")
+        RegisterMethod("text As String [Optional], filePath As String [Constraint: Valid Path], encoding As String [Whitelist: " . encodingWhitelist . "], mode as String [Whitelist: " . modeWhitelist . "]",
+            methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [text, filePath, encoding, mode], "Write Text to File" . " (" . filePath . ") with Mode: " . mode)
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [text, filePath, encoding, mode], "Write Text to File")
+    overlayValue   := "Write Text to File" . " (" . filePath . ") with Mode: " . mode
+    operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     newLine := system["Constants"]["New Line"]
 
     if mode = "Create" && FileExist(filePath) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "File already exists.")
+        LogOperationFailed(operationTrace, A_LineNumber, "File already exists.")
     }
 
     if !FileExist(filePath) && (mode = "Append" || mode = "Append Break") {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "File doesn't exist.")
+        LogOperationFailed(operationTrace, A_LineNumber, "File doesn't exist.")
     }
 
     switch encoding {
@@ -443,10 +461,10 @@ WriteTextToFile(text, filePath, encoding, mode) {
         fileHandle.Write(text)
         fileHandle.Close()
     } catch as fileWriteError {
-        LogConclusion("Failed", logConclusionData, fileWriteError.Line, fileWriteError.Message)
+        LogOperationFailed(operationTrace, fileWriteError.Line, fileWriteError.Message)
     }
 
-    LogConclusion("Completed", logConclusionData)
+    LogOperationCompleted(operationTrace)
 }
 
 ; **************************** ;
@@ -459,15 +477,15 @@ GetDirectoriesFromDirectory(directoryPath, directoryNamePattern := "*") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("directoryPath As String [Constraint: Directory], directoryNamePattern As String [Optional: *]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath, directoryNamePattern])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath, directoryNamePattern])
 
     directories := []
     pattern := directoryPath . directoryNamePattern
@@ -485,15 +503,15 @@ GetFilesFromDirectory(directoryPath, filenamePattern := "*") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("directoryPath As String [Constraint: Directory], filenamePattern As String [Optional: *]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath, filenamePattern])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath, filenamePattern])
 
     pattern := directoryPath . filenamePattern
     files   := []
@@ -511,16 +529,16 @@ GetFileHash(filePath, algorithm) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
-    static algorithmWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}", "{7}"', "MD2", "MD4", "MD5", "SHA-1", "SHA-256", "SHA-384", "SHA-512")
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        algorithmWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}", "{7}"', "MD2", "MD4", "MD5", "SHA-1", "SHA-256", "SHA-384", "SHA-512")
         RegisterMethod("filePath as String, algorithm As String [Whitelist: " . algorithmWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, algorithm])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, algorithm])
 
     switch algorithm {
         case "MD2": algorithm := "MD2"
@@ -535,7 +553,7 @@ GetFileHash(filePath, algorithm) {
     try {
         fileHash := Hash.File(algorithm, filePath)
     } catch as fileHashError {
-        LogConclusion("Failed", logConclusionData, fileHashError.Line, fileHashError.Message)
+        LogOperationFailed(operationTrace, fileHashError.Line, fileHashError.Message)
     }
 
     return fileHash
@@ -547,15 +565,15 @@ GetPathComponents(filePath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("filePath As String [Constraint: Valid Path]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath])
 
     SplitPath(filePath, &filenameWithExtension, &directoryPath, &filenameExtension, &filenameNoExtension, &drive)
     SplitPath(directoryPath, , &parentDirectoryPath)
@@ -583,9 +601,9 @@ GetTextFileLineCount(filePath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -593,7 +611,7 @@ GetTextFileLineCount(filePath) {
             "Max Fast Size", Map("Default", 100000000, "Floor", 10, "Ceiling", 1000000000)
         ))
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath])
 
     settings := methodRegistry[methodName]["Settings"]
 
@@ -605,7 +623,7 @@ GetTextFileLineCount(filePath) {
     try {
         fileSizeInBytes := FileGetSize(filePath)
     } catch as fileSizeError {
-        LogConclusion("Failed", logConclusionData, fileSizeError.Line, fileSizeError.Message)
+        LogOperationFailed(operationTrace, fileSizeError.Line, fileSizeError.Message)
     }
 
     if fileSizeInBytes != 0 {
@@ -620,7 +638,7 @@ GetTextFileLineCount(filePath) {
 
                 fileReader := FileOpen(filePath, "r")
                 if !IsObject(fileReader) {
-                    LogConclusion("Failed", logConclusionData, A_LineNumber, "Failed to open file.")
+                    LogOperationFailed(operationTrace, A_LineNumber, "Failed to open file.")
                 }
 
                 while !fileReader.AtEOF {
@@ -635,7 +653,7 @@ GetTextFileLineCount(filePath) {
                 totalLineCount += 1
             }
         } catch as fileError {
-            LogConclusion("Failed", logConclusionData, fileError.Line, fileError.Message)
+            LogOperationFailed(operationTrace, fileError.Line, fileError.Message)
         }
     }
 
@@ -648,15 +666,15 @@ GetWindowsBinaryType(executablePath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("executablePath As String [Constraint: Path]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [executablePath])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [executablePath])
 
     static SCS_32BIT_BINARY := 0
     static SCS_DOS_BINARY   := 1
@@ -698,28 +716,28 @@ ParseDelimitedRowsToArrayOfMaps(content, delimiter := "|") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("content As String, delimiter As String [Optional: |]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [content, delimiter])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [content, delimiter])
 
     if content = "" {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "File is empty.")
+        LogOperationFailed(operationTrace, A_LineNumber, "File is empty.")
     }
 
     allLines := StrSplit(content, "`n", "`r")
 
     if allLines[1] = "" {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Header line is empty.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Header line is empty.")
     }
 
     if allLines.Length = 1 {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "No data found after header line.")
+        LogOperationFailed(operationTrace, A_LineNumber, "No data found after header line.")
     }
 
     headerNames := StrSplit(allLines[1], delimiter)
@@ -729,7 +747,7 @@ ParseDelimitedRowsToArrayOfMaps(content, delimiter := "|") {
         currentLine := allLines[1 + A_Index]
 
         if RegExMatch(currentLine, "^[ \t]*$") {
-            LogConclusion("Failed", logConclusionData, A_LineNumber, "Found an empty line on line #" . (A_Index + 1) . ".")
+            LogOperationFailed(operationTrace, A_LineNumber, "Found an empty line on line #" . (A_Index + 1) . ".")
         }
 
         fieldValues := StrSplit(currentLine, delimiter)
@@ -753,15 +771,15 @@ ReadFile(filePath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("filePath As String [Constraint: Path]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath])
 
     fileBuffer      := FileRead(filePath, "RAW")
     fileSizeInBytes := fileBuffer.Size
@@ -789,7 +807,7 @@ ReadFile(filePath) {
 
         fileContents := StrGet(byteSwappedBuffer.Ptr, bigEndianSizeInBytes // 2, "UTF-16")
     } else if (fileSizeInBytes >= 4 && ((firstByte=0x00 && secondByte=0x00 && thirdByte=0xFE && fourthByte=0xFF) || (firstByte=0xFF && secondByte=0xFE && thirdByte=0x00 && fourthByte=0x00))) {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "UTF-32 encoded text for file is not supported.")
+        LogOperationFailed(operationTrace, A_LineNumber, "UTF-32 encoded text for file is not supported.")
     } else {
         fileContents := StrGet(fileBuffer.Ptr, fileSizeInBytes, "UTF-8")
     }
@@ -807,15 +825,15 @@ SearchForUniqueFileInDirectory(filename, directoryPath, filenameExtension := "")
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPrePointer, "Int")
-    DllCall("Kernel32\GetSystemTimeAsFileTime", "Ptr", timestampPointer)
-    DllCall("Kernel32\QueryPerformanceCounter", "Ptr", qpcPostPointer, "Int")
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
+    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
+    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("filename As String [Constraint: Filename], directoryPath As String [Constraint: Directory], filenameExtension As String [Optional] [Constraint: Filename]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    logConclusionData := LogBeginning(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filename, directoryPath, filenameExtension])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filename, directoryPath, filenameExtension])
 
     filesInDirectory := []
     pattern := RTrim(directoryPath, "\/") . "\*"
@@ -845,6 +863,6 @@ SearchForUniqueFileInDirectory(filename, directoryPath, filenameExtension := "")
     } else if filesInDirectory.Length = 1  {
         return filesInDirectory[1]
     } else {
-        LogConclusion("Failed", logConclusionData, A_LineNumber, "Too many files match the filename in the directory.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Too many files match the filename in the directory.")
     }
 }
