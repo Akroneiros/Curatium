@@ -11,9 +11,9 @@ PreventSystemGoingIdleUntilTimestamp(utcTimestamp) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -24,7 +24,7 @@ PreventSystemGoingIdleUntilTimestamp(utcTimestamp) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [utcTimestamp], "Prevent System Going Idle Until Timestamp")
     utcTimestampLabel := FormatTime(RegExReplace(SubStr(utcTimestamp, 1, 19), "\D") . " L1033", "dddd '@' HH:mm:ss 'UTC'")
-    overlayValue      := Format("Prevent System Going Idle Until Date Time ({})", utcTimestampLabel)
+    overlayValue      := Format("Prevent System Going Idle Until Timestamp ({})", utcTimestampLabel)
     operationTrace := LogOperationBegan(operationTrace, overlayValue)
 
     settings := methodRegistry[methodName]["Settings"]
@@ -108,9 +108,9 @@ SetDirectoryTimestamp(directoryPath, utcTimestamp, timeType) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -180,9 +180,9 @@ SetFileTimestamp(filePath, utcTimestamp, timeType) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -254,9 +254,9 @@ WaitUntilFileIsModifiedToday(filePath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -351,16 +351,15 @@ WaitUntilFileIsModifiedToday(filePath) {
 ; Core Methods                 ;
 ; **************************** ;
 
-TelemetryTimestamp(durationInMilliseconds) {
+TelemetryTimestamp(telemetrySamplingWindowInMilliseconds) {
     timingBuffer     := Buffer(24, 0)
     systemTimeBuffer := Buffer(16, 0)
     qpcPrePointer    := timingBuffer.Ptr
     fileTimePointer  := timingBuffer.Ptr + 8
     qpcPostPointer   := timingBuffer.Ptr + 16
-    qpcDurationTicks := (system["Environment"]["QPC Frequency"] * durationInMilliseconds // 1000)
+    qpcDurationTicks := (system["Environment"]["QPC Frequency"] * telemetrySamplingWindowInMilliseconds // 1000)
     pairedReadings   := []
 
-    preciseFunctionAddress           := DllCall("GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "GetSystemTimePreciseAsFileTime", "Ptr")
     currentThreadHandle              := DllCall("GetCurrentThread", "Ptr")
     originalAutoHotkeyThreadPriority := DllCall("GetThreadPriority", "Ptr", currentThreadHandle, "Int")
 
@@ -368,18 +367,15 @@ TelemetryTimestamp(durationInMilliseconds) {
         DllCall("SetThreadPriority", "Ptr", currentThreadHandle, "Int", 2) ; Change to Highest.
     }
 
-    timestampFunctionAddress := preciseFunctionAddress ? preciseFunctionAddress : getSystemTimeAsFileTimeAddress
-    getTickCount64Address    := DllCall("GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "GetTickCount64", "Ptr")
-    
     DllCall("QueryPerformanceCounter", "Int64*", &qpcEarliestValue := 0)
     qpcLoopIterationValue := qpcEarliestValue
     qpcLoopStopValue      := qpcLoopIterationValue + qpcDurationTicks
     while qpcLoopIterationValue < qpcLoopStopValue {
-        tickCountPre := DllCall(getTickCount64Address, "UInt64")
-        DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-        DllCall(timestampFunctionAddress, "Ptr", fileTimePointer)
-        DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
-        pairedReadings.Push([tickCountPre, NumGet(qpcPrePointer, "Int64"), NumGet(fileTimePointer, "UInt64"), qpcLoopIterationValue := NumGet(qpcPostPointer, "Int64"), DllCall(getTickCount64Address, "UInt64")])
+        tickCountPre := DllCall("GetTickCount64", "UInt64")
+        DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+        DllCall("GetSystemTimePreciseAsFileTime", "Ptr", fileTimePointer)
+        DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
+        pairedReadings.Push([tickCountPre, NumGet(qpcPrePointer, "Int64"), NumGet(fileTimePointer, "UInt64"), qpcLoopIterationValue := NumGet(qpcPostPointer, "Int64"), DllCall("GetTickCount64", "UInt64")])
     }
 
     if originalAutoHotkeyThreadPriority = 0 {
@@ -387,7 +383,7 @@ TelemetryTimestamp(durationInMilliseconds) {
     }
 
     result := Map(
-        "Duration in Milliseconds", durationInMilliseconds,
+        "Duration in Milliseconds", telemetrySamplingWindowInMilliseconds,
         "Number of Readings", pairedReadings.Length,
         "QPC Earliest Reading", qpcEarliestValue,
         "QPC Latest Reading", pairedReadings[-1][4]
@@ -410,20 +406,9 @@ TelemetryTimestamp(durationInMilliseconds) {
     }
 
     bestPairedReading := unset
-    previousTimestamp := structuredPairedReadings[1]["Timestamp"]
-
     for structuredPairedReading in structuredPairedReadings {
-        if preciseFunctionAddress {
-            if structuredPairedReading["Tick Count Delta"] = 0 {
-                continue
-            }
-        } else {
-            currentTimestamp := structuredPairedReading["Timestamp"]
-            if currentTimestamp = previousTimestamp {
-                continue
-            }
-
-            previousTimestamp := currentTimestamp
+        if structuredPairedReading["Tick Count Delta"] = 0 {
+            continue
         }
 
         if !IsSet(bestPairedReading) {
@@ -456,6 +441,9 @@ TelemetryTimestamp(durationInMilliseconds) {
     second      := NumGet(systemTimeBuffer, 12, "UShort")
     millisecond := NumGet(systemTimeBuffer, 14, "UShort")
 
+    ticksWithinSecond := Mod(bestPairedReading["Timestamp"], 10000000)
+    microsecond       := ticksWithinSecond // 10
+
     result["Tick Count"]              := bestPairedReading["Tick Count Post"]
     result["Tick Count Pre"]          := bestPairedReading["Tick Count Pre"]
     result["QPC Pre Timestamp"]       := bestPairedReading["Query Performance Counter Pre"]
@@ -464,14 +452,7 @@ TelemetryTimestamp(durationInMilliseconds) {
     result["QPC Midpoint Timestamp"]  := result["QPC Pre Timestamp"] + (result["QPC Pre-Post Delta"] // 2)
     result["UTC Timestamp File Time"] := bestPairedReading["Timestamp"]
     result["UTC Timestamp Integer"]   := Format("{:04}{:02}{:02}{:02}{:02}{:02}{:03}", year, month, day, hour, minute, second, millisecond) + 0
-    if preciseFunctionAddress {
-        ticksWithinSecond := Mod(bestPairedReading["Timestamp"], 10000000)
-        microsecond       := ticksWithinSecond // 10
-
-        result["UTC Timestamp Precise"] := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:06}", year, month, day, hour, minute, second, microsecond)
-    } else {
-        result["UTC Timestamp Precise"] := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}", year, month, day, hour, minute, second, millisecond)
-    }
+    result["UTC Timestamp Precise"]   := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:06}", year, month, day, hour, minute, second, microsecond)
 
     return result
 }
@@ -486,9 +467,9 @@ AdjustTimestampByTimeAmount(isoTimestamp, timeUnit, time) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -574,15 +555,72 @@ AdjustTimestampByTimeAmount(isoTimestamp, timeUnit, time) {
     return adjustedIsoDateTime
 }
 
+ConvertFileTimeToUtcTimestamp(fileTime, precision) {
+    static timingBuffer     := Buffer(24, 0)
+    static qpcPrePointer    := timingBuffer.Ptr
+    static timestampPointer := timingBuffer.Ptr + 8
+    static qpcPostPointer   := timingBuffer.Ptr + 16
+
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
+
+    static methodName := A_ThisFunc
+    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        precisionWhitelist := Format('"{1}", "{2}", "{3}"', "Seconds", "Milliseconds", "Microseconds")
+        RegisterMethod("fileTime As Integer, precision As String [Whitelist: " . precisionWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
+    }
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [fileTime, precision])
+
+    static fileTimeBuffer := Buffer(8, 0)
+    static systemTimeBuffer := Buffer(16, 0)
+
+    NumPut("Int64", fileTime, fileTimeBuffer)
+
+    if fileTime > 2650467743999999990 {
+        LogOperationFailed(operationTrace, A_LineNumber, "File time exceeds the maximum supported date of 9999-12-31 23:59:59.999999.")
+    }
+
+    convertedSuccessfully := DllCall("Kernel32\FileTimeToSystemTime", "Ptr", fileTimeBuffer.Ptr, "Ptr", systemTimeBuffer.Ptr, "Int")
+    if !convertedSuccessfully {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert a file time to system time format. [Kernel32\FileTimeToSystemTime" . ", System Error Code: " . A_LastError . "]")
+    }
+
+    year   := NumGet(systemTimeBuffer, 0,  "UShort")
+    month  := NumGet(systemTimeBuffer, 2,  "UShort")
+    day    := NumGet(systemTimeBuffer, 6,  "UShort")
+    hour   := NumGet(systemTimeBuffer, 8,  "UShort")
+    minute := NumGet(systemTimeBuffer, 10, "UShort")
+    second := NumGet(systemTimeBuffer, 12, "UShort")
+
+    subsecondTicks := unset
+    if precision != "Seconds" {
+        subsecondTicks := fileTime - (fileTime // 10000000) * 10000000
+    }
+
+    switch precision {
+        case "Seconds":
+            utcTimestamp := Format("{:04d}-{:02d}-{:02d} {:02d}:{:02d}:{:02d}", year, month, day, hour, minute, second)
+        case "Milliseconds":
+            milliseconds := subsecondTicks // 10000
+            utcTimestamp := Format("{:04d}-{:02d}-{:02d} {:02d}:{:02d}:{:02d}.{:03d}", year, month, day, hour, minute, second, milliseconds)
+        case "Microseconds":
+            microseconds := subsecondTicks // 10
+            utcTimestamp := Format("{:04d}-{:02d}-{:02d} {:02d}:{:02d}:{:02d}.{:06d}", year, month, day, hour, minute, second, microseconds)
+    }
+
+    return utcTimestamp
+}
+
 ConvertIntegerToUtcTimestamp(integerValue) {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -619,9 +657,9 @@ ConvertLocalTimestampToUtcTimestampUsingTimeZoneKey(localTimestamp, timeZoneKeyN
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -704,9 +742,9 @@ ConvertUnixTimeToUtcTimestamp(unixSeconds) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -747,9 +785,9 @@ ConvertUtcTimestampToInteger(utcTimestamp) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -773,9 +811,9 @@ ConvertUtcTimestampToLocalTimestampUsingTimeZoneKey(utcTimestamp, timeZoneKeyNam
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -861,9 +899,9 @@ ExtractTrailingDateAsIso(inputValue, dateOrder) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -961,9 +999,9 @@ GetDirectoryTimeAsTimestamp(directoryPath, timeType) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1024,9 +1062,9 @@ GetFileTimeAsTimestamp(filePath, timeType) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {

@@ -15,9 +15,9 @@ RegisterApplications() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -874,9 +874,9 @@ CloseApplication(applicationName) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -927,9 +927,9 @@ StartOfficeApplication(applicationName, filePath := "") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1149,9 +1149,9 @@ ExcelStartingRun(documentName, saveDirectory, code, spreadsheetOperationsTemplat
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1240,9 +1240,9 @@ ExcelExtensionRun(documentName, saveDirectory, code, spreadsheetOperationsTempla
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1296,7 +1296,7 @@ ExcelExtensionRun(documentName, saveDirectory, code, spreadsheetOperationsTempla
 
         if attempts = 1 {
             combinedExcelCode := CombineExcelCode(code, spreadsheetOperationsTemplate, excelApplication)
-            
+
             for worksheet in excelApplication.ActiveWorkbook.Worksheets {
                 if worksheet.Name = "About" {
                     aboutWorksheet := excelApplication.ActiveWorkbook.Worksheets("About")
@@ -1413,9 +1413,9 @@ OpenVisualBasicEditorAndRunCode(excelApplication, code) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1547,9 +1547,9 @@ WaitForExcelToClose() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1666,9 +1666,9 @@ StartSqlServerManagementStudioAndConnect() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1712,9 +1712,9 @@ ExecuteSqlQueryAndSaveAsCsv(code, saveDirectory, filename) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1876,9 +1876,9 @@ ExecuteAutomationApp(appName, utcTimestamp := "") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {

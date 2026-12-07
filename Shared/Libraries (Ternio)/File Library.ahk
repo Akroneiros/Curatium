@@ -12,9 +12,9 @@ CleanOfficeLocksInDirectory(directoryPath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -55,9 +55,9 @@ CombineCsvFilesFromPaths(paths, savePath, encoding, mode) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -118,9 +118,9 @@ CopyFileToTarget(filePath, targetDirectory, findValue := "", replaceValue := "")
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -163,9 +163,9 @@ DeleteFile(filePath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -190,9 +190,9 @@ EnsureDirectoryExists(directoryPath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -222,9 +222,9 @@ MoveFileToDirectory(filePath, directoryPath, overwrite := false) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -274,9 +274,9 @@ ReadFileOnHashMatch(filePath, expectedHash) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -303,9 +303,9 @@ WriteBase64IntoFileWithHash(base64Text, filePath, expectedHash) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -416,9 +416,9 @@ WriteTextToFile(text, filePath, encoding, mode) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -477,9 +477,9 @@ GetDirectoriesFromDirectory(directoryPath, directoryNamePattern := "*") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -503,9 +503,9 @@ GetFilesFromDirectory(directoryPath, filenamePattern := "*") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -529,9 +529,9 @@ GetFileHash(filePath, algorithm) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -565,9 +565,9 @@ GetPathComponents(filePath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -601,9 +601,9 @@ GetTextFileLineCount(filePath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -666,9 +666,9 @@ GetWindowsBinaryType(executablePath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -716,9 +716,9 @@ ParseDelimitedRowsToArrayOfMaps(content, delimiter := "|") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -771,9 +771,9 @@ ReadFile(filePath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -825,9 +825,9 @@ SearchForUniqueFileInDirectory(filename, directoryPath, filenameExtension := "")
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {

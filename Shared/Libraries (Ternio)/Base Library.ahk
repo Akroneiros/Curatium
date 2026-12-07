@@ -7,21 +7,18 @@
 #Include Image Library.ahk
 #Include Logging Library.ahk
 
+$Esc:: {
+    if system["Logging"]["Cycle"] != "Stopped" {
+        Critical "On"
+        StopMacro()
+    } else {
+        ExitApp()
+    }
+}
+
 global applicationRegistry := Map()
 global imageRegistry := Map()
-global methodRegistry := Map(
-    "LogEngine", Map(
-        "Settings", Map(
-            "Telemetry Duration in Milliseconds", Map(
-                "Value",   256,
-                "Default", 256,
-                "Floor",   16,
-                "Ceiling", 4096,
-                "Delta",   0
-            )
-        )
-    )
-)
+global methodRegistry := Map()
 global overlay := Map(
     "GUI", Gui("+AlwaysOnTop -Caption +ToolWindow +E0x80000 +E0x20 +DPIScale -SysMenu -Border"),
     "Counter", 0,
@@ -63,7 +60,7 @@ global system := Map(
             "Operation Sequence Number", 0,
             "Run Telemetry Order", 0
         ),
-        "Cycle", "Pending",
+        "Cycle", "Stopped",
         "Execution Log", [],
         "Operation Log", [],
         "Run Telemetry", [],
@@ -74,11 +71,9 @@ global system := Map(
     "Runtime", Map(),
     "Telemetry", Map()
 )
+
 global logToFile := false
-global qpcIntermissionThreshold := 0
-global kernel32ModuleHandle := DllCall("GetModuleHandle", "Str", "Kernel32", "Ptr")
-global queryPerformanceCounterAddress := DllCall("GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "QueryPerformanceCounter", "Ptr")
-global getSystemTimeAsFileTimeAddress := DllCall("GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "GetSystemTimePreciseAsFileTime", "Ptr") || DllCall("GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "GetSystemTimeAsFileTime", "Ptr")
+global qpcIntermissionThreshold := 0x7FFFFFFFFFFFFFFF
 
 ActivateWindow(windowSearchResults, maximizeWindow := false) {
     static timingBuffer     := Buffer(24, 0)
@@ -86,9 +81,9 @@ ActivateWindow(windowSearchResults, maximizeWindow := false) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -156,9 +151,9 @@ BuildSpreadsheetOperationsTemplate(release) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -205,9 +200,9 @@ PasteText(text, commentPrefix := "") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -413,9 +408,9 @@ PerformMouseActionAtCoordinates(mouseAction, coordinatePair) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -476,9 +471,9 @@ PerformMouseDragBetweenCoordinates(startCoordinatePair, endCoordinatePair, mouse
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -574,9 +569,9 @@ ValidateConfiguration(configuration) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -599,11 +594,12 @@ ValidateConfiguration(configuration) {
     )
 
     settingContracts := Map(
-        "Logging Mode",         ParseDataContract('String [Constraint: Single Line] [Whitelist: "All", "Failures Only", "Off"]'),
-        "Termination Action",   ParseDataContract('String [Constraint: Single Line] [Whitelist: "Exit Application", "Make Overlay Opaque and Wait for Escape"]'),
-        "Image Variant Preset", ParseDataContract('String [Constraint: Single Line] [Whitelist: "Heroes", "Middle-earth", "NATO Phonetic Alphabet"]'),
-        "Computer Alias",       ParseDataContract("String [Optional] [Constraint: Filename]"),
-        "Advanced Mode",        ParseDataContract("Integer [Constraint: Boolean]")
+        "Logging Mode",          ParseDataContract('String [Constraint: Single Line] [Whitelist: "All", "Failures Only", "Off"]'),
+        "Intermission Interval", ParseDataContract('Integer [Constraint: Universal Transverse Mercator Zone]'),
+        "Termination Action",    ParseDataContract('String [Constraint: Single Line] [Whitelist: "Exit Application", "Make Overlay Opaque and Wait for Escape"]'),
+        "Image Variant Preset",  ParseDataContract('String [Constraint: Single Line] [Whitelist: "Heroes", "Middle-earth", "NATO Phonetic Alphabet"]'),
+        "Computer Alias",        ParseDataContract("String [Optional] [Constraint: Filename]"),
+        "Advanced Mode",         ParseDataContract("Integer [Constraint: Boolean]")
     )
 
     applicationWhitelistItemContract := ParseDataContract("String [Constraint: Application Name]")
@@ -618,19 +614,19 @@ ValidateConfiguration(configuration) {
 
     executionLogEntries := Map()
     for entry in [
-        "Project Name", "Library Release", "AutoHotkey Version", "Project Hash", "Application Library Hash", "Base Library Hash", "Chrono Library Hash", "File Library Hash", "Image Library Hash", "Logging Library Hash",
-        "Operating System", "Windows Installation Date", "Computer Name", "Computer Alias", "Username", "Time Zone Key Name", "Time Zone UTC Offset", "QPC Frequency", "Country or Region", "Display Language",
-        "Regional Format", "Input Language", "Keyboard Layout", "Motherboard", "BIOS", "CPU", "Memory Size and Type", "System Disk", "System Disk Total Bytes", "System Disk Windows Total Size",
-        "Display GPU", "Monitor", "Monitor Count", "Display Resolution", "Refresh Rate", "DPI Scale", "Color Mode", "Timeout Before Lock"
+        "Project Hash", "Application Library Hash", "Base Library Hash", "Chrono Library Hash", "File Library Hash", "Image Library Hash", "Logging Library Hash", "Operating System",
+        "Windows Installation Date", "Computer Name", "Computer Alias", "Username", "Country or Region", "Motherboard", "BIOS", "CPU",
+        "Memory Size and Type", "System Disk", "System Disk Total Bytes", "System Disk Windows Total Size", "Display GPU", "Monitor", "Monitor Count", "Refresh Rate",
+        "Color Mode", "Timeout Before Lock"
     ] {
         executionLogEntries[entry] := true
     }
 
     runTelemetryEntries := Map()
     for entry in [
-        "Run Telemetry Order", "Operation Log Line Number", "Duration in Milliseconds", "Number of Readings", "QPC Earliest Reading", "QPC Latest Reading", "QPC Pre Timestamp", "QPC Post Timestamp", "QPC Pre-Post Delta", "QPC Midpoint Timestamp",
-        "Tick Count", "Tick Count Pre", "UTC Timestamp File Time", "UTC Timestamp Precise", "Computer Uptime in Seconds", "Session Uptime in Seconds", "Commit Total Bytes", "Commit Limit Bytes", "Commit Peak Bytes", "Commit Used Percent",
-        "Kernel Total Bytes", "Kernel Paged Bytes", "Kernel Nonpaged Bytes", "Physical Used Bytes", "Physical Total Bytes", "Physical Used Percent", "System Cache Bytes", "System Handle Count", "System Process Count", "System Thread Count",
+        "Duration in Milliseconds", "Number of Readings", "QPC Earliest Reading", "QPC Latest Reading", "QPC Pre Timestamp", "QPC Post Timestamp", "QPC Pre-Post Delta", "Tick Count Pre",
+        "Computer Uptime in Seconds", "Session Uptime in Seconds", "Commit Total Bytes", "Commit Limit Bytes", "Commit Peak Bytes", "Commit Used Percent", "Kernel Total Bytes", "Kernel Paged Bytes",
+        "Kernel Nonpaged Bytes", "Physical Used Bytes", "Physical Total Bytes", "Physical Used Percent", "System Cache Bytes", "System Handle Count", "System Process Count", "System Thread Count",
         "System Disk Free Bytes", "System Disk Windows Free Size"
     ] {
         runTelemetryEntries[entry] := true
@@ -760,8 +756,7 @@ ValidateConfiguration(configuration) {
 AssignNewOverlayKey() {
     global overlay
 
-    overlay["Counter"]++
-    overlayKey := overlay["Counter"]
+    overlayKey := ++overlay["Counter"]
 
     return overlayKey
 }
@@ -912,8 +907,14 @@ ParseParameterContract(parameterClause) {
 RegisterMethod(contract, methodName, sourceFilePath, validationLineNumber, methodSettings := unset) {
     global methodRegistry
 
-    SplitPath(sourceFilePath, , , , &filenameWithoutExtension)
-    libraryTag           := " @ " . filenameWithoutExtension
+    libraryTag := unset
+    if sourceFilePath = system["Paths"]["Project"] {
+        libraryTag := " @ Project Library"
+    } else {
+        SplitPath(sourceFilePath, , , , &filenameWithoutExtension)
+        libraryTag := " @ " . filenameWithoutExtension
+    }
+
     validationLineNumber := " " . "<" . validationLineNumber . ">"
     declaration          := methodName . "(" . contract . ")" . libraryTag . validationLineNumber
 
@@ -966,8 +967,6 @@ RegisterMethod(contract, methodName, sourceFilePath, validationLineNumber, metho
 
         methodRegistry[methodName]["Registered"] := true
     }
-
-    return methodName
 }
 
 ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
@@ -978,18 +977,46 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
     static windowsReservedDeviceNamesPattern       := "i)^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$"
 
     static baseCharacterSets := Map(
-        "Base52", GetBaseCharacterSet(52)["Digit Map"],
-        "Base62", GetBaseCharacterSet(62)["Digit Map"],
-        "Base66", GetBaseCharacterSet(66)["Digit Map"],
-        "Base86", GetBaseCharacterSet(86)["Digit Map"],
-        "Base92", GetBaseCharacterSet(92)["Digit Map"],
-        "Base94", GetBaseCharacterSet(94)["Digit Map"]
+        "Base94", GetBaseCharacterSet(94).DigitMap,
+        "Base86", GetBaseCharacterSet(86).DigitMap,
+        "Base80", GetBaseCharacterSet(80).DigitMap,
+        "Base70", GetBaseCharacterSet(70).DigitMap,
+        "Base62", GetBaseCharacterSet(62).DigitMap,
+        "Base52", GetBaseCharacterSet(52).DigitMap,
+        "Base26", GetBaseCharacterSet(26).DigitMap,
+        "Base20", GetBaseCharacterSet(20).DigitMap
     )
 
     switch dataType {
         case "Array":
             if Type(dataValue) != "Array" {
                 return "Data Type must be an Array."
+            } else {
+                switch constraint {
+                    case "":
+                    case "Array Element", "Float Element", "Integer Element", "Map Element", "String Element":
+                        elementDataType := SubStr(constraint, 1, -8)
+                        article         := InStr("AEIOU", SubStr(elementDataType, 1, 1), true) ? "an" : "a"
+
+                        arrayCount := dataValue.Length
+                        if constraint != "Array Element" {
+                            if arrayCount = 0 {
+                                return constraint . " must contain at least one entry."
+                            }
+                        }
+
+                        for index, item in dataValue {
+                            if !dataValue.Has(index) {
+                                return constraint . " at index " . index . " is unset."
+                            }
+
+                            if Type(item) != elementDataType {
+                                return constraint . " at index " . index . " must be " . article . " " . elementDataType . " (got " . Type(item) . ")."
+                            }
+                        }
+                    default:
+                        return constraint . " is not a recognized constraint."
+                }
             }
         case "Float":
             if Type(dataValue) != "Float" {
@@ -1080,6 +1107,10 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                         if dataValue < 0 || dataValue > 59 {
                             return constraint . " is invalid (must be between 0 and 59)."
                         }
+                    case "Universal Transverse Mercator Zone":
+                        if dataValue < 1 || dataValue > 60 {
+                            return constraint . " is invalid (must be between 1 and 60)."
+                        }
                     case "Year":
                         if dataValue < 1601 || dataValue > 9999 {
                             return constraint . " is invalid (must be between 1601 and 9999)."
@@ -1096,7 +1127,7 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
             ;  Data Type has no validation.
 
             switch constraint {
-                case "": 
+                case "":
                 case "COM Object":
                     requiredMemberName := ""
                     probePropertyName  := ""
@@ -1133,7 +1164,7 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                         if !system["Mappings"]["Application Names"].Has(dataValue) {
                             return constraint . " is not supported."
                         }
-                    case "Base52", "Base62", "Base66", "Base86", "Base92", "Base94":
+                    case "Base52", "Base62", "Base66", "Base80", "Base86", "Base90", "Base92", "Base94":
                         baseCharacterSet := baseCharacterSets[constraint]
 
                         Loop Parse dataValue {
@@ -1569,9 +1600,9 @@ CombineCode(introCode, mainCode, outroCode := "") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1594,9 +1625,9 @@ CombineExcelCode(mainCode, spreadsheetOperationsTemplate, excelApplication) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1649,10 +1680,10 @@ CombineExcelCode(mainCode, spreadsheetOperationsTemplate, excelApplication) {
     telemetryVba     := ""
 
     excelTelemetry := Map(
-        "Computer Uptime in Seconds", system["Telemetry"]["Computer Uptime in Seconds"],
+        "Computer Uptime in Seconds", system["Telemetry"]["System and Session Uptime"]["Computer Uptime in Seconds"],
         "QPC Pre-Post Delta",         system["Telemetry"]["QPC Pre-Post Delta"],
         "QPC Midpoint Timestamp",     system["Telemetry"]["QPC Midpoint Timestamp"],
-        "Session Uptime in Seconds",  system["Telemetry"]["Session Uptime in Seconds"],
+        "Session Uptime in Seconds",  system["Telemetry"]["System and Session Uptime"]["Session Uptime in Seconds"],
         "System Disk Free Bytes",     system["Telemetry"]["System Disk Space Snapshot"]["Free Bytes"],
         "Tick Count",                 system["Telemetry"]["Tick Count"],
         "UTC Timestamp Integer",      system["Telemetry"]["UTC Timestamp Integer"] . "",
@@ -1688,9 +1719,9 @@ ComputeMouseMoveSpeed(startCoordinatePair, endCoordinatePair) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1742,9 +1773,9 @@ ConvertArrayToLineSeparatedString(array) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1772,9 +1803,9 @@ ConvertHexStringToBase64(hexString, removePadding := true) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1821,9 +1852,9 @@ ConvertStringToVbaStringExpression(stringToConvert) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1894,9 +1925,9 @@ ConvertValueForKeyInArrayOfMapsToInteger(keyName, arrayOfMaps) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1917,9 +1948,9 @@ ExtractRowMapFromArrayOfMapsForKeyValueMatch(arrayOfMaps, keyName, conditionValu
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1952,9 +1983,9 @@ ExtractValuesFromArrayDimension(array, dimension) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1977,9 +2008,9 @@ ExtractUniqueValuesForKeyFromArrayOfMaps(arrayOfMaps, keyName, includeEmptyValue
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -2022,9 +2053,9 @@ ExtractUniqueValuesForKeyFromMapOfMaps(mapOfMaps, keyName, includeEmptyValue := 
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -2067,9 +2098,9 @@ GetBase64FromFile(filePath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -2106,9 +2137,9 @@ GetTextHash(text, algorithm) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -2142,9 +2173,9 @@ KeyboardShortcut(primaryModifier, key, secondaryModifier := "") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -2240,9 +2271,9 @@ ModifyScreenCoordinates(horizontalValue, verticalValue, coordinatePair) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -2278,9 +2309,9 @@ RemoveDuplicatesFromArray(array) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -2311,9 +2342,9 @@ SearchForWindow(windowTitle, secondsToAttempt, customErrorMessage := "") {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -2347,9 +2378,9 @@ ConfigureMethodSetting(settingMethod, settingName, settingValue, floor := 0, cei
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -2404,9 +2435,9 @@ DecreaseMethodSetting(settingMethod, settingName) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -2433,9 +2464,9 @@ IncreaseMethodSetting(settingMethod, settingName) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -2462,9 +2493,9 @@ SetMethodSetting(settingMethod, settingName, settingValue) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -2489,9 +2520,9 @@ GetActiveDisplayGpu() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -2601,9 +2632,9 @@ GetActiveKeyboardLayout() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -2688,9 +2719,9 @@ GetActiveMonitor() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -2902,9 +2933,9 @@ GetActiveMonitorRefreshRateHz() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -2969,9 +3000,9 @@ GetBios() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -3120,9 +3151,9 @@ GetColorMode() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -3183,9 +3214,9 @@ GetCpu() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -3222,9 +3253,9 @@ GetDiskModel(driveLetter) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -3291,9 +3322,9 @@ GetDisplayLanguage() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -3362,9 +3393,9 @@ GetInputLanguage() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -3403,9 +3434,9 @@ GetInternationalSnapshot() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -3545,9 +3576,9 @@ GetSystemAndSessionUptime(qpcMidpointTimestamp, utcTimestampInteger) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -3662,9 +3693,9 @@ GetMemorySizeAndType() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -3916,9 +3947,9 @@ GetMotherboard() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -3991,9 +4022,9 @@ GetOperatingSystem() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -4001,23 +4032,48 @@ GetOperatingSystem() {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
-    currentVersionRegistryKey := "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
-
-    family                    := "Unknown Windows"
-    edition                   := "Unknown Edition"
-    architecture              := A_Is64bitOS ? "x64" : "x86"
     currentBuildNumber        := 0
+    currentVersionRegistryKey := "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
     version                   := "Unknown Version"
-    updateBuildRevisionNumber := ""
+    architecture              := ""
+    family                    := "Unknown Windows"
     displayVersion            := ""
+    edition                   := "Unknown Edition"
+    installationType          := ""
+    productName               := ""
+    updateBuildRevisionNumber := ""
+    bitness                   := A_Is64bitOS ? "64-bit" : "32-bit"
 
     try {
-        currentBuildNumber := RegRead(currentVersionRegistryKey, "CurrentBuildNumber") + 0
-        version := currentBuildNumber
+        currentBuildNumber := RegRead(currentVersionRegistryKey, "CurrentBuildNumber")
+    } catch {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to read Windows build number from registry.")
     }
 
-    if currentBuildNumber = 0 {
-        LogOperationFailed(operationTrace, A_LineNumber, "Unable to retrieve Build Number from the registry.")
+    if !IsInteger(currentBuildNumber) || currentBuildNumber <= 0 {
+        LogOperationFailed(operationTrace, A_LineNumber, "Windows build number retrieved from registry is not a valid number.")
+    }
+
+    currentBuildNumber := currentBuildNumber + 0
+    version            := currentBuildNumber . ""
+
+    if currentBuildNumber < 7600 {
+        LogOperationFailed(operationTrace, A_LineNumber, "Windows build number is below Windows 7 (7600).")
+    }
+
+    processorArchitecture := StrUpper(EnvGet("PROCESSOR_ARCHITECTURE"))
+    if processorArchitecture = "X86" {
+        wow64Architecture := StrUpper(EnvGet("PROCESSOR_ARCHITEW6432"))
+        if wow64Architecture != "" {
+            processorArchitecture := wow64Architecture
+        }
+    }
+
+    switch processorArchitecture {
+        case "ARM64": architecture := "ARM64"
+        case "AMD64": architecture := "x64"
+        case "X86":   architecture := "x86"
+        default:      architecture := A_Is64bitOS ? "x64" : "x86"
     }
 
     switch {
@@ -4046,26 +4102,61 @@ GetOperatingSystem() {
         }
     }
 
-        try {
-            edition := RegRead(currentVersionRegistryKey, "EditionID")
-        }
+    try {
+        edition := RegRead(currentVersionRegistryKey, "EditionID")
+    }
 
-        try {
-            updateBuildRevisionNumber := RegRead(currentVersionRegistryKey, "UBR")
+    try {
+        installationType := RegRead(currentVersionRegistryKey, "InstallationType")
+    }
 
-            if updateBuildRevisionNumber != "" && currentBuildNumber >= 9200 {
-                version := version . "." . updateBuildRevisionNumber
-            }
+    try {
+        productName := RegRead(currentVersionRegistryKey, "ProductName")
+    }
+
+    try {
+        updateBuildRevisionNumber := RegRead(currentVersionRegistryKey, "UBR")
+
+        if updateBuildRevisionNumber != "" && currentBuildNumber >= 9200 {
+            version := version . "." . updateBuildRevisionNumber
         }
+    }
+
+    fullNameParts := [
+        "Microsoft " . (family != "" ? family : "Unknown Windows")
+    ]
+
+    if edition != "" && edition != "Unknown Edition" {
+        fullNameParts.Push(edition)
+    }
+
+    fullNameParts.Push("(" . architecture . ")")
+
+    if version != "" && version != "Unknown Version" && version != "." {
+        fullNameParts.Push("Build " . version)
+    }
+
+    if displayVersion != "" {
+        fullNameParts.Push("(" . displayVersion . ")")
+    }
+
+    fullName := ""
+    for partIndex, partText in fullNameParts {
+        fullName .= (partIndex > 1 ? " " : "") . partText
+    }
 
     operatingSystem := Map(
-        "Family",            family,
-        "Edition",           edition,
-        "Architecture",      architecture,
-        "Version",           version,
-        "Display Version",   displayVersion,
-        "Full Name",         "Microsoft " . family . " " . edition . " " . "(" . architecture . ")" . " Build " . version . (displayVersion != "" ? " (" . displayVersion . ")" : ""),
-        "Build Number",      currentBuildNumber
+        "Family",                family,
+        "Product Name",          productName,
+        "Edition",               edition,
+        "Installation Type",     installationType,
+        "Architecture",          architecture,
+        "Bitness",               bitness,
+        "Build Number",          currentBuildNumber,
+        "Version",               version,
+        "Update Build Revision", updateBuildRevisionNumber,
+        "Display Version",       displayVersion,
+        "Full Name",             fullName
     )
 
     return operatingSystem
@@ -4077,9 +4168,9 @@ GetTimeoutBeforeLockInSeconds() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -4121,9 +4212,9 @@ GetTimeZone() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -4212,15 +4303,16 @@ GetTimeZone() {
     return timeZone
 }
 
-GetWindowsInstallationDateUtcTimestamp() {
+
+GetWindowsInstallationMetadata() {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -4228,61 +4320,95 @@ GetWindowsInstallationDateUtcTimestamp() {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
-    registryKeySystemSetup    := "HKEY_LOCAL_MACHINE\SYSTEM\Setup"
-    registryKeyCurrentVersion := "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+    registryDataBuffer      := Buffer(12, 0)
+    valuePointer            := registryDataBuffer.Ptr
+    dataSizePointer         := registryDataBuffer.Ptr + 8
 
-    oldestSeconds      := unset
-    installDateSeconds := unset
+    hkeyLocalMachine        := 0x80000002
+    regTypeDword            := 0x00000010
+    regTypeQword            := 0x00000040
+    fileTimeUnixEpochOffset := 116444736000000000
 
-    Loop Reg, registryKeySystemSetup, "K" {
-        if !RegExMatch(A_LoopRegName, "^Source OS")
-            continue
+    subkeyPathCurrentVersion := "SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+    subkeyPathSystemSetup    := "SYSTEM\Setup"
 
-        try {
-            candidate := RegRead(registryKeySystemSetup . "\" . A_LoopRegName, "InstallDate")
-        } catch {
-            continue
+    currentInstallFileTime          := 0
+    earliestRecordedInstallFileTime := 0
+    earliestRecordedInstallSource   := ""
+    recordedUpgradeCount            := 0
+
+    NumPut("UInt", 8, dataSizePointer)
+    if DllCall("advapi32\RegGetValueW", "UPtr", hkeyLocalMachine, "Str", subkeyPathCurrentVersion, "Str", "InstallTime", "UInt", regTypeQword, "Ptr", 0, "Ptr", valuePointer, "Ptr", dataSizePointer, "Int") = 0 {
+        candidateFileTime := NumGet(valuePointer, "Int64")
+        if candidateFileTime > fileTimeUnixEpochOffset {
+            currentInstallFileTime          := candidateFileTime
+            earliestRecordedInstallFileTime := candidateFileTime
+            earliestRecordedInstallSource   := "CurrentVersion\InstallTime"
         }
-
-        if !IsInteger(candidate) {
-            continue
-        }
-
-        candidate := candidate & 0xFFFFFFFF
-
-        if (candidate > 0 && (!IsSet(oldestSeconds) || candidate < oldestSeconds)) {
-            oldestSeconds := candidate
+    }
+    if currentInstallFileTime = 0 {
+        NumPut("UInt", 4, dataSizePointer)
+        if DllCall("advapi32\RegGetValueW", "UPtr", hkeyLocalMachine, "Str", subkeyPathCurrentVersion, "Str", "InstallDate", "UInt", regTypeDword, "Ptr", 0, "Ptr", valuePointer, "Ptr", dataSizePointer, "Int") = 0 {
+            candidateUnixSeconds := NumGet(valuePointer, "UInt")
+            if candidateUnixSeconds > 0 {
+                currentInstallFileTime          := (candidateUnixSeconds * 10000000) + fileTimeUnixEpochOffset
+                earliestRecordedInstallFileTime := currentInstallFileTime
+                earliestRecordedInstallSource   := "CurrentVersion\InstallDate"
+            }
         }
     }
 
-    if IsSet(oldestSeconds) {
-        installDateSeconds := oldestSeconds
-    }  else {
-        installDateSeconds := unset
-        try {
-            registryValue := RegRead(registryKeyCurrentVersion, "InstallDate")
-            if IsInteger(registryValue) {
-                installDateSeconds := registryValue & 0xFFFFFFFF
-            }
+    Loop Reg, "HKEY_LOCAL_MACHINE\" . subkeyPathSystemSetup, "K" {
+        if SubStr(A_LoopRegName, 1, 9) != "Source OS" {
+            continue
         }
 
-        if (!IsSet(installDateSeconds) || installDateSeconds <= 0) {
-            try {
-                fileTimeString := FileGetTime(A_WinDir, "C")
-                if fileTimeString {
-                    installDateSeconds := DateDiff(fileTimeString, "19700101000000", "Seconds")
+        relativeSubkeyPath := subkeyPathSystemSetup . "\" . A_LoopRegName
+        candidateFileTime  := 0
+        candidateSource    := ""
+
+        NumPut("UInt", 8, dataSizePointer)
+        if DllCall("advapi32\RegGetValueW", "UPtr", hkeyLocalMachine, "Str", relativeSubkeyPath, "Str", "InstallTime", "UInt", regTypeQword, "Ptr", 0, "Ptr", valuePointer, "Ptr", dataSizePointer, "Int") = 0 {
+            rawFileTime := NumGet(valuePointer, "Int64")
+            if rawFileTime > fileTimeUnixEpochOffset {
+                candidateFileTime := rawFileTime
+                candidateSource   := A_LoopRegName . "\InstallTime"
+            }
+        }
+        if candidateFileTime = 0 {
+            NumPut("UInt", 4, dataSizePointer)
+            if DllCall("advapi32\RegGetValueW", "UPtr", hkeyLocalMachine, "Str", relativeSubkeyPath, "Str", "InstallDate", "UInt", regTypeDword, "Ptr", 0, "Ptr", valuePointer, "Ptr", dataSizePointer, "Int") = 0 {
+                rawUnixSeconds := NumGet(valuePointer, "UInt")
+                if rawUnixSeconds > 0 {
+                    candidateFileTime := (rawUnixSeconds * 10000000) + fileTimeUnixEpochOffset
+                    candidateSource   := A_LoopRegName . "\InstallDate"
                 }
             }
         }
 
-        if (!IsSet(installDateSeconds) || installDateSeconds <= 0) {
-            LogOperationFailed(operationTrace, A_LineNumber, "No valid InstallDate found in any source.")
+        if candidateFileTime > 0 {
+            recordedUpgradeCount += 1
+            if earliestRecordedInstallFileTime = 0 || candidateFileTime < earliestRecordedInstallFileTime {
+                earliestRecordedInstallFileTime := candidateFileTime
+                earliestRecordedInstallSource   := candidateSource
+            }
         }
     }
 
-    windowsInstallationDateUtc := ConvertUnixTimeToUtcTimestamp(installDateSeconds)
+    if currentInstallFileTime = 0 && earliestRecordedInstallFileTime = 0 {
+        LogOperationFailed(operationTrace, A_LineNumber, "No valid InstallTime or InstallDate found in Registry.")
+    }
 
-    return windowsInstallationDateUtc
+    installationMetadata := Map(
+        "Current Installation UTC Timestamp",           currentInstallFileTime > 0 ? ConvertFileTimeToUtcTimestamp(currentInstallFileTime, "Microseconds") : "",
+        "Current Installation File Time",               currentInstallFileTime,
+        "Earliest Recorded Installation UTC Timestamp", earliestRecordedInstallFileTime > 0 ? ConvertFileTimeToUtcTimestamp(earliestRecordedInstallFileTime, "Microseconds") : "",
+        "Earliest Recorded Installation File Time",     earliestRecordedInstallFileTime,
+        "Earliest Recorded Installation Source",        earliestRecordedInstallSource,
+        "Recorded Upgrade Count",                       recordedUpgradeCount
+    )
+
+    return installationMetadata
 }
 
 ; **************************** ;
@@ -4295,9 +4421,9 @@ GetDriveSpaceSnapshot(driveLetter) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -4393,9 +4519,9 @@ GetSystemResourceSnapshot() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {

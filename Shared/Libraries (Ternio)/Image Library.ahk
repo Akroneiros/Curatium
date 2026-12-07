@@ -11,9 +11,9 @@ ConvertImagesToBase64ImageLibrary(directoryPath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -162,9 +162,9 @@ CreateImagesFromCatalog(imageLibraryCatalogName) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -361,9 +361,9 @@ ExtractImagesFromCatalogToDirectory(imageLibraryCatalogPath, extractDirectory) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -440,9 +440,9 @@ ExtractImageCoordinates(imageSearchResults) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -466,9 +466,9 @@ GetImageDimensions(imagePath) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -521,9 +521,9 @@ OverrideDirectoryImageVariant(directoryName, imageName, variant, horizontalRange
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -587,9 +587,9 @@ SearchForDirectoryImage(directoryName, imageName, timesToAttempt := 60, variant 
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {

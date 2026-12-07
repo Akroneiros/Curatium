@@ -6,33 +6,38 @@
 #Include File Library.ahk
 #Include Image Library.ahk
 
-$Esc:: {
-    if system["Logging"]["Cycle"] != "Stopped" {
-        Critical "On"
-        StopMacro()
-    } else {
-        ExitApp()
-    }
-}
-
-LogEngine(cycleCommandName) {
+LogEngine(cycleCommandName, telemetrySamplingWindowIncreaseInMilliseconds := 0) {
+    global applicationRegistry
+    global imageRegistry
     global methodRegistry
+    global overlay
     global symbolLedger
     global system
+
     global logToFile
     global qpcIntermissionThreshold
 
-    settings := methodRegistry["LogEngine"]["Settings"]
-
-    telemetryDurationInMilliseconds := settings["Telemetry Duration in Milliseconds"]["Value"]
-
+    telemetrySamplingWindowInMilliseconds := unset
     if !system["Environment"].Has("QPC Frequency") {
         ; https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps
         DllCall("QueryPerformanceFrequency", "Int64*", &queryPerformanceCounterFrequency := 0, "Int")
         system["Environment"]["QPC Frequency"] := queryPerformanceCounterFrequency
+
+        hasPreciseFileTime := DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "Kernel32", "Ptr"), "AStr", "GetSystemTimePreciseAsFileTime", "Ptr")
+        if !hasPreciseFileTime && (Type(telemetrySamplingWindowIncreaseInMilliseconds) != "Integer" || telemetrySamplingWindowIncreaseInMilliseconds < 32 || telemetrySamplingWindowIncreaseInMilliseconds > 4096) {
+            ExitApp()
+        }
+
+        telemetrySamplingWindowInMilliseconds := telemetrySamplingWindowIncreaseInMilliseconds
+    } else {
+        if Type(telemetrySamplingWindowIncreaseInMilliseconds) = "Integer" && telemetrySamplingWindowIncreaseInMilliseconds > 0 {
+            SetMethodSetting(methodName, "Telemetry Sampling Window in Milliseconds", methodRegistry[methodName]["Settings"]["Telemetry Sampling Window in Milliseconds"]["Value"] + telemetrySamplingWindowIncreaseInMilliseconds)
+        }
+
+        telemetrySamplingWindowInMilliseconds := methodRegistry[methodName]["Settings"]["Telemetry Sampling Window in Milliseconds"]["Value"]
     }
 
-    system["Telemetry"] := TelemetryTimestamp(telemetryDurationInMilliseconds)
+    system["Telemetry"] := TelemetryTimestamp(telemetrySamplingWindowInMilliseconds)
     ++system["Logging"]["Counters"]["Run Telemetry Order"]
 
     configuration := system["Configuration"]
@@ -46,10 +51,7 @@ LogEngine(cycleCommandName) {
     runtime       := system["Runtime"]
     telemetry     := system["Telemetry"]
 
-    operationLogLineNumber   := 2
-    qpcIntermissionThreshold := telemetry["QPC Midpoint Timestamp"] + 7339040223
-
-    if logging["Cycle"] = "Pending" {
+    if logging["Cycle"] = "Stopped" {
         constants["New Line"]     := "`r`n"
         constants["System Drive"] := SubStr(A_WinDir, 1, 3)
 
@@ -73,18 +75,69 @@ LogEngine(cycleCommandName) {
         directories["Mappings"]  := directories["Shared"] . "Mappings\"
         directories["Spreadsheet Operations Template"] := directories["Shared"] . "Spreadsheet Operations Template\"
 
-        for baseCharacterSet in [
-            94, 92, 86, 66, 62, 52
-        ] {
-            GetBaseCharacterSet(baseCharacterSet)
-        }
+        environment["Display Resolution"] := A_ScreenWidth . "x" . A_ScreenHeight
+        environment["DPI Scale"]          := Round(A_ScreenDPI / 96 * 100) . "%"
 
-        SetLogFilenames(telemetry["UTC Timestamp Precise"])
+        paths["Project"]               := A_ScriptFullPath
+        paths["Project Configuration"] := directories["Project"] . "Configuration (" . runtime["Project Name"] . ", Library Release " . runtime["Library Release"] . ").json"
+        paths["Project Symbol Ledger"] := directories["Project"] . "Symbol Ledger (" . runtime["Project Name"] . ", Library Release " . runtime["Library Release"] . ").csv"
+        paths["Application Library"] := directories["Libraries"] . "Application Library.ahk"
+        paths["Base Library"]        := directories["Libraries"] . "Base Library.ahk"
+        paths["Chrono Library"]      := directories["Libraries"] . "Chrono Library.ahk"
+        paths["File Library"]        := directories["Libraries"] . "File Library.ahk"
+        paths["Image Library"]       := directories["Libraries"] . "Image Library.ahk"
+        paths["Logging Library"]     := directories["Libraries"] . "Logging Library.ahk"
 
         logging["Execution Log"].Push("Label or Application|Value")
         logging["Operation Log"].Push("Operation Sequence Number|Status|Query Performance Counter|UTC Timestamp File Time|Method or Context|Arguments or Error Message|Overlay Key|Overlay Value")
         logging["Run Telemetry"].Push("Label|Output")
         logging["Symbol Ledger"].Push("Reference|Type|Symbol")
+
+        SetLogFilenames(telemetry["UTC Timestamp Precise"])
+
+        for baseType in [94, 92, 90, 86, 80, 66, 62, 52] {
+            EncodeIntegerToBase(0, baseType)
+            DecodeBaseToInteger("A", baseType)
+            EncodeSha256HexToBase("0000000000000000000000000000000000000000000000000000000000000000", baseType)
+            DecodeBaseToSha256Hex("A", baseType)
+        }
+    }
+
+    runtime["Operation Log Line Number"] := (logToFile)
+        ? GetTextFileLineCount(paths["Operation Log"])
+        : logging["Operation Log"].Length + 1
+
+    static methodName := A_ThisFunc
+    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        cycleCommandNameWhitelist := Format('"{1}", "{2}", "{3}", "{4}"', "Begin", "Complete", "Fail", "Intermission")
+        RegisterMethod("cycleCommandName As String [Whitelist: " . cycleCommandNameWhitelist . "], telemetrySamplingWindowIncreaseInMilliseconds As Integer [Optional]", methodName, A_LineFile, A_LineNumber + 9, Map(
+            "Intermission Interval in Minutes", Map("Default", 5, "Floor", 1, "Ceiling", 60),
+            "Telemetry Sampling Window in Milliseconds", Map("Default", telemetrySamplingWindowInMilliseconds, "Floor", 32, "Ceiling", 4096)
+        ))
+
+        if logging["Counters"]["Operation Sequence Number"] = 1 {
+            logging["Counters"]["Operation Sequence Number"] := 0 ; One-time startup reset so LogEngine gets Operation Sequence Number 1 instead of ConfigureMethodSettings.
+        }
+    }
+    operationTrace := BuildOperationTrace(methodName, telemetry["QPC Pre Timestamp"], telemetry["UTC Timestamp File Time"], telemetry["QPC Post Timestamp"], [cycleCommandName, telemetrySamplingWindowIncreaseInMilliseconds], "Log Engine")
+    operationTrace := LogOperationBegan(operationTrace)
+
+    switch cycleCommandName {
+        case "Begin":        logging["Cycle"] := "Began"
+        case "Complete":     logging["Cycle"] := "Completed"
+        case "Fail":         logging["Cycle"] := "Failed"
+        case "Intermission": logging["Cycle"] := "Intermission"
+    }
+
+    if logging["Cycle"] = "Began" {
+        environment["Operating System"] := GetOperatingSystem()
+        if environment["Operating System"]["Build Number"] < 19044 {
+            LogOperationFailed(operationTrace, A_LineNumber, "Windows build " . environment["Operating System"]["Build Number"] . " (" . environment["Operating System"]["Full Name"] . ") is below the minimum required build 19044.")
+        }
+
+        if environment["Operating System"]["Bitness"] != "64-bit" {
+            LogOperationFailed(operationTrace, A_LineNumber, "Operating system is not 64-bit (" . environment["Operating System"]["Bitness"] . ", " . environment["Operating System"]["Architecture"] . "). 64-bit is required.")
+        }
 
         began     := overlay["Status"]["Began"]
         completed := overlay["Status"]["Completed"]
@@ -94,24 +147,21 @@ LogEngine(cycleCommandName) {
         middleEarthHash          := "ffc72a6b738fdd75ea16964e6d43695c843ef2dea986d173196795e7d11d5dbd"
         natoPhoneticAlphabetHash := "4222037720c26e12cffba2514436bc4b5029cdc3b3ccaa34f827415e8d46bbcf"
         resolutionsHash          := "cc45d04bc98d76c9aa8ceb1e455c21082dfd8e6695c84b5382464bee2cd20364"
-        scalesHash               := "91eb6122786767eb83c7d87c43610fb87018d20ef2c25e43d3d38f31f49ec18d"      
+        scalesHash               := "91eb6122786767eb83c7d87c43610fb87018d20ef2c25e43d3d38f31f49ec18d"
 
-        initialSymbols := Map(
+        symbolLedgerSeedMap := Map(
             "Argument",
                 ["", "|",
                 "<Constraint: Base64>",
                 "<Data Type: Array>", "<Data Type: Map>", "<Data Type: Object>",
                 "Heroes", "Middle-earth", "NATO Phonetic Alphabet", "Resolutions", "Scales", heroesHash, middleEarthHash, natoPhoneticAlphabetHash, resolutionsHash, scalesHash,
                 "Application Executable Directory Candidates", "Applications", "Command Line Executables", "File Signatures"],
-            "Context",
-                [""],
-            "Error",
-                ["Macro stopped early by pressing escape."],
             "Label",
                 ["Project Name", "Library Release", "AutoHotkey Version", "Project Hash", "Application Library Hash", "Base Library Hash", "Chrono Library Hash", "File Library Hash", "Image Library Hash", "Logging Library Hash",
                 "Operating System", "Windows Installation Date", "Computer Name", "Computer Alias", "Username", "Time Zone Key Name", "Time Zone UTC Offset", "QPC Frequency", "Country or Region", "Display Language",
                 "Regional Format", "Input Language", "Keyboard Layout", "Motherboard", "BIOS", "CPU", "Memory Size and Type", "System Disk", "System Disk Total Bytes", "System Disk Windows Total Size",
                 "Display GPU", "Monitor", "Monitor Count", "Display Resolution", "Refresh Rate", "DPI Scale", "Color Mode", "Timeout Before Lock",
+
                 "Run Telemetry Order", "Operation Log Line Number", "Duration in Milliseconds", "Number of Readings", "QPC Earliest Reading", "QPC Latest Reading", "QPC Pre Timestamp", "QPC Post Timestamp", "QPC Pre-Post Delta", "QPC Midpoint Timestamp",
                 "Tick Count", "Tick Count Pre", "UTC Timestamp File Time", "UTC Timestamp Precise", "Computer Uptime in Seconds", "Session Uptime in Seconds", "Commit Total Bytes", "Commit Limit Bytes", "Commit Peak Bytes", "Commit Used Percent",
                 "Kernel Total Bytes", "Kernel Paged Bytes", "Kernel Nonpaged Bytes", "Physical Used Bytes", "Physical Total Bytes", "Physical Used Percent", "System Cache Bytes", "System Handle Count", "System Process Count", "System Thread Count",
@@ -128,132 +178,119 @@ LogEngine(cycleCommandName) {
             "Whitelist",
                 ["",
                 "Argument", "Context", "Error", "Label", "Method", "Overlay", "Value", "Whitelist",
-                "Began", "Begin", "Complete", "Completed", "Fail", "Failed", "Intermission",
+                "Began", "Completed", "Failed",
                 "ALT", "CTRL", "CONTROL", "SHIFT", "WIN", "WINDOWS",
                 "Day-Month-Year", "Month-Day-Year", "Year-Month-Day",
                 "Accessed", "Created", "Modified",
                 "MD2", "MD4", "MD5", "SHA-1", "SHA-256", "SHA-384", "SHA-512",
                 "'", "--", "#", "%", "//", ";",
-                "Left", "Middle", "Move", "Move Smooth", "Right", "Wheel Down", "Wheel Up",
+                "Double", "Left", "Middle", "Move", "Move Smooth", "Right", "Wheel Down", "Wheel Up",
                 "UTF-8", "UTF-8-BOM", "UTF-16 LE BOM",
                 "Append", "Append Break", "Create", "Overwrite",
-                "Days", "Hours", "Minutes", "Seconds", "Milliseconds", "Microseconds"]
+                "Days", "Hours", "Minutes", "Seconds", "Milliseconds", "Microseconds",
+                "Access", "Excel", "Outlook", "PowerPoint", "Project", "Publisher", "Visio", "Word"]
         )
 
-        for type, values in initialSymbols {
-            typeCharacter := SubStr(type, 1, 1)
-            base          := type = "Argument" || type = "Whitelist" ? 92 : 94
-            counter       := system["Logging"]["Counters"][type]
-
-            for value in values {
-                encoded := EncodeIntegerToBase(++counter, base)
-                symbolLedger[type][value] := encoded
-                system["Logging"]["Symbol Ledger"].Push(value . "|" . typeCharacter . "|" . encoded)
+        for symbolType, references in symbolLedgerSeedMap {
+            for reference in references {
+                RegisterSymbol(reference, symbolType)
             }
-
-            system["Logging"]["Counters"][type] := counter
         }
 
-        paths["Project"]               := A_ScriptFullPath
-        paths["Project Configuration"] := directories["Project"] . "Configuration (" . runtime["Project Name"] . ", Library Release " . runtime["Library Release"] . ").json"
-        paths["Project Symbol Ledger"] := directories["Project"] . "Symbol Ledger (" . runtime["Project Name"] . ", Library Release " . runtime["Library Release"] . ").csv"
-        paths["Application Library"] := directories["Libraries"] . "Application Library.ahk"
-        paths["Base Library"]        := directories["Libraries"] . "Base Library.ahk"
-        paths["Chrono Library"]      := directories["Libraries"] . "Chrono Library.ahk"
-        paths["File Library"]        := directories["Libraries"] . "File Library.ahk"
-        paths["Image Library"]       := directories["Libraries"] . "Image Library.ahk"
-        paths["Logging Library"]     := directories["Libraries"] . "Logging Library.ahk"
-
-        projectSymbolLedgerContent := unset
         if FileExist(paths["Project Symbol Ledger"]) {
+            projectSymbolLedgerContent := unset
             try {
                 projectSymbolLedgerContent := FileRead(paths["Project Symbol Ledger"], "UTF-8")
+            } catch as failedToReadProjectSymbolLedgerError {
+                LogOperationFailed(operationTrace, A_LineNumber, "Failed to read Project Symbol Ledger: " . failedToReadProjectSymbolLedgerError.Message)
             }
 
-            if IsSet(projectSymbolLedgerContent) {
-                projectSymbolLedgerLines  := StrSplit(projectSymbolLedgerContent, constants["New Line"])
-                parsedProjectSymbolLedger := []
+            projectSymbolLedgerLines := StrSplit(projectSymbolLedgerContent, "`n", "`r")
+            projectSymbolLedgerLinesCount := projectSymbolLedgerLines.Length
 
-                for line in projectSymbolLedgerLines {
-                    if line = "Reference|Type|Symbol" || line = "" {
-                        continue
-                    }
+            Loop projectSymbolLedgerLinesCount {
+                arrayIndex := projectSymbolLedgerLinesCount - A_Index + 1
+                arrayValue := projectSymbolLedgerLines[arrayIndex]
 
-                    positionOfReferenceDivider := InStr(line, "|", , , -2)
-                    positionOfTypeDivider      := InStr(line, "|", , , -1)
-                    referenceSection           := SubStr(line, 1, positionOfReferenceDivider - 1)
-                    typeSection                := SubStr(line, positionOfReferenceDivider + 1, positionOfTypeDivider - positionOfReferenceDivider - 1)
-
-                    switch typeSection {
-                        case "A": typeSection := "Argument"
-                        case "C": typeSection := "Context"
-                        case "E": typeSection := "Error"
-                        case "L": typeSection := "Label"
-                        case "M": typeSection := "Method"
-                        case "O": typeSection := "Overlay"
-                        case "V": typeSection := "Value"
-                        case "W": typeSection := "Whitelist"
-                    }
-
-                    if typeSection != "Whitelist" {
-                        parsedProjectSymbolLedger.Push([referenceSection, typeSection])
-                    }
+                if arrayValue = "Reference|Type|Symbol" || arrayValue = "" {
+                    projectSymbolLedgerLines.RemoveAt(arrayIndex)
+                    continue
                 }
 
-                for parsedEntry in parsedProjectSymbolLedger {
-                    if parsedEntry[2] != "Method" {
-                        RegisterSymbol(parsedEntry[1], parsedEntry[2])
-                    } else {
-                        positionOfLastOpeningAngle := InStr(parsedEntry[1], "<", , -1)
-                        positionOfLastClosingAngle := InStr(parsedEntry[1], ">", , -1)
-                        validationLineNumber       := SubStr(parsedEntry[1], positionOfLastOpeningAngle + 1, positionOfLastClosingAngle - positionOfLastOpeningAngle - 1) + 0
-                        everythingExceptValidation := SubStr(parsedEntry[1], 1, positionOfLastOpeningAngle - 2)
-                        positionAfterAt            := InStr(everythingExceptValidation, ") @ ", , -1) + 3
-                        sourceLibrary              := SubStr(everythingExceptValidation, positionAfterAt + 1)
-                        methodNameAndDeclaration   := SubStr(everythingExceptValidation, 1, positionAfterAt - 3)
-                        positionOfFirstParenthesis := InStr(methodNameAndDeclaration, "(")
-                        declaration                := RTrim(SubStr(methodNameAndDeclaration, positionOfFirstParenthesis + 1), ")")
-                        methodName                 := SubStr(methodNameAndDeclaration, 1, positionOfFirstParenthesis - 1)
+                StrReplace(arrayValue, "|", "", , &pipeCount)
+                if pipeCount < 2 {
+                    LogOperationFailed(operationTrace, A_LineNumber, 'Project Symbol Ledger line ' . arrayIndex . ' has fewer than 2 pipes: "' . arrayValue . '"')
+                }
 
-                        sourceFilePath := unset
-                        switch sourceLibrary {
-                            case "Application Library": sourceFilePath := paths["Application Library"]
-                            case "Base Library":        sourceFilePath := paths["Base Library"]
-                            case "Chrono Library":      sourceFilePath := paths["Chrono Library"]
-                            case "File Library":        sourceFilePath := paths["File Library"]
-                            case "Image Library":       sourceFilePath := paths["Image Library"]
-                            case "Logging Library":     sourceFilePath := paths["Logging Library"]
-                        }
+                secondPipeFromEndPosition := InStr(arrayValue, "|", , -1, -2)
+                firstPipeFromEndPosition  := InStr(arrayValue, "|", , -1, -1)
 
-                        RegisterMethod(declaration, methodName, sourceFilePath, validationLineNumber)
-                    }
+                if firstPipeFromEndPosition = StrLen(arrayValue) {
+                    LogOperationFailed(operationTrace, A_LineNumber, 'Project Symbol Ledger line ' . arrayIndex . ' has an empty symbol: "' . arrayValue . '"')
+                }
+
+                typeValue := SubStr(arrayValue, secondPipeFromEndPosition + 1, firstPipeFromEndPosition - secondPipeFromEndPosition - 1)
+                switch typeValue, "On" {
+                    case "A", "C", "E", "L", "M", "O", "V", "W":
+                    default:
+                        LogOperationFailed(operationTrace, A_LineNumber, 'Invalid Project Symbol Ledger type (' . typeValue . ') at line ' . arrayIndex . ': "' . arrayValue . '"')
                 }
             }
+
+            symbolCategoryByCode := Map("A", "Argument", "C", "Context", "E", "Error", "L", "Label", "M", "Method", "O", "Overlay", "V", "Value", "W", "Whitelist")
+            methodsToRegister    := []
+
+            for projectSymbolLedgerLine in projectSymbolLedgerLines {
+                secondPipeFromEndPosition := InStr(projectSymbolLedgerLine, "|", , -1, -2)
+                firstPipeFromEndPosition  := InStr(projectSymbolLedgerLine, "|", , -1, -1)
+
+                reference         := SubStr(projectSymbolLedgerLine, 1, secondPipeFromEndPosition - 1)
+                typeValue         := SubStr(projectSymbolLedgerLine, secondPipeFromEndPosition + 1, firstPipeFromEndPosition - secondPipeFromEndPosition - 1)
+                encounteredSymbol := SubStr(projectSymbolLedgerLine, firstPipeFromEndPosition + 1)
+                symbolType        := symbolCategoryByCode[typeValue]
+
+                if symbolLedger[symbolType].Has(reference) {
+                    existingSymbol := symbolLedger[symbolType][reference]
+                    if existingSymbol !== encounteredSymbol {
+                        LogOperationFailed(operationTrace, A_LineNumber, 'Existing ' . symbolType . ' symbol (' . existingSymbol . ') does not match encountered (' . encounteredSymbol . '): "' . reference . '"')
+                    }
+
+                    continue
+                }
+
+                assignedSymbol := RegisterSymbol(reference, symbolType)
+                if assignedSymbol !== encounteredSymbol {
+                    LogOperationFailed(operationTrace, A_LineNumber, 'Expected ' . symbolType . ' symbol (' . assignedSymbol . ') does not match encountered (' . encounteredSymbol . '): "' . reference . '"')
+                }
+
+                if symbolType = "Method" {
+                    methodsToRegister.Push(reference)
+                }
+            }
+
+            for reference in methodsToRegister {
+                if !RegExMatch(reference, "^([^(]+)\((.*)\) @ (.+) <(\d+)>$", &match) {
+                    LogOperationFailed(operationTrace, A_LineNumber, 'Invalid Method reference format: "' . reference . '"')
+                }
+
+                methodNameInput      := match[1]
+                declaration          := match[2]
+                sourceLibrary        := match[3]
+                validationLineNumber := match[4] + 0
+
+                sourceFilePath := unset
+                if sourceLibrary = "Project Library" {
+                    sourceFilePath := paths["Project"]
+                } else if paths.Has(sourceLibrary) {
+                    sourceFilePath := paths[sourceLibrary]
+                } else {
+                    LogOperationFailed(operationTrace, A_LineNumber, 'Unknown source library (' . sourceLibrary . ') in Method reference: "' . reference . '"')
+                }
+
+                RegisterMethod(declaration, methodNameInput, sourceFilePath, validationLineNumber)
+            }
         }
-    } else {
-        if logToFile {
-            operationLogLineNumber := GetTextFileLineCount(paths["Operation Log"])
-        } else {
-            operationLogLineNumber := logging["Operation Log"].Length
-        }
-    }
 
-    static methodName := A_ThisFunc
-    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        cycleCommandNameWhitelist := Format('"{1}", "{2}", "{3}", "{4}"', "Begin", "Complete", "Fail", "Intermission")
-        RegisterMethod("cycleCommandName As String [Whitelist: " . cycleCommandNameWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
-    }
-    operationTrace := BuildOperationTrace(methodName, telemetry["QPC Pre Timestamp"], telemetry["UTC Timestamp File Time"], telemetry["QPC Post Timestamp"], [cycleCommandName], "Log Engine")
-    operationTrace := LogOperationBegan(operationTrace)
-
-    switch cycleCommandName {
-        case "Begin":        logging["Cycle"] := "Began"
-        case "Complete":     logging["Cycle"] := "Completed"
-        case "Fail":         logging["Cycle"] := "Failed"
-        case "Intermission": logging["Cycle"] := "Intermission"
-    }
-
-    if logging["Cycle"] = "Began" {
         RemoveDuplicatesFromArray([])
 
         BatchAppendExecutionLog([])
@@ -287,14 +324,6 @@ LogEngine(cycleCommandName) {
 
             paths[filenameNoExtension] := A_LoopFileFullPath
         }
-
-        environment["Computer Name"]      := A_ComputerName
-        environment["Display Resolution"] := A_ScreenWidth . "x" . A_ScreenHeight
-        environment["DPI Scale"]          := Round(A_ScreenDPI / 96 * 100) . "%"
-        environment["Username"]           := A_UserName
-
-        environment["Time Zone"]        := GetTimeZone()
-        environment["Operating System"] := GetOperatingSystem()
     }
 
     telemetry["System and Session Uptime"]  := GetSystemAndSessionUptime(telemetry["QPC Midpoint Timestamp"], telemetry["UTC Timestamp Integer"])
@@ -308,6 +337,7 @@ LogEngine(cycleCommandName) {
         ConvertHexStringToBase64("48656c6c6f20576f726c6421")
         ConvertStringToVbaStringExpression("Text")
         GetBase64FromFile(paths["Scales"])
+        environment["Time Zone"] := GetTimeZone()
         KeyboardShortcut("CTRL", "F16")
         ModifyScreenCoordinates(2, 2, "0x0")
 
@@ -424,7 +454,7 @@ LogEngine(cycleCommandName) {
             fileSignature["Minimal Base64 Signature"] := ConvertHexStringToBase64(fileSignature["Minimal Hex Signature"])
         }
 
-        mappings["Spreadsheet Operations Template Releases"] := Map() ;    spreadsheetOperationsTemplateReleases := []
+        mappings["Spreadsheet Operations Template Releases"] := Map()
 
         outroReleases := GetFilesFromDirectory(system["Directories"]["Spreadsheet Operations Template"], "*Outro*")
         for release in outroReleases {
@@ -455,16 +485,14 @@ LogEngine(cycleCommandName) {
                     '    ],' . newLine .
                 '    "Settings": {' . newLine .
                     '        "Logging Mode": "' .         'Off' . '",' . newLine .
+                    '        "Intermission Interval": ' . '10' . ',' . newLine .
                     '        "Termination Action": "' .   'Make Overlay Opaque and Wait for Escape' . '",' . newLine .
                     '        "Image Variant Preset": "' . 'NATO Phonetic Alphabet' . '",' . newLine .
                     '        "Computer Alias": "' .       '' . '",' . newLine .
                     '        "Advanced Mode": ' .         'false' . newLine .
                 '    },' . newLine .
                 '    "Execution Log": {' . newLine .
-                '        "Project Name": true,' . newLine .
-                '        "Library Release": true,' . newLine .
-                '        "AutoHotkey Version": true,' . newLine .
-                '        "Project Hash": true,' . newLine .
+                '        "Project Hash": false,' . newLine .
                 '        "Application Library Hash": false,' . newLine .
                 '        "Base Library Hash": false,' . newLine .
                 '        "Chrono Library Hash": false,' . newLine .
@@ -473,17 +501,10 @@ LogEngine(cycleCommandName) {
                 '        "Logging Library Hash": false,' . newLine .
                 '        "Operating System": false,' . newLine .
                 '        "Windows Installation Date": false,' . newLine .
-                '        "Computer Name": true,' . newLine .
+                '        "Computer Name": false,' . newLine .
                 '        "Computer Alias": false,' . newLine .
-                '        "Username": true,' . newLine .
-                '        "Time Zone Key Name": true,' . newLine .
-                '        "Time Zone UTC Offset": true,' . newLine .
-                '        "QPC Frequency": true,' . newLine .
-                '        "Country or Region": true,' . newLine .
-                '        "Display Language": true,' . newLine .
-                '        "Regional Format": true,' . newLine .
-                '        "Input Language": true,' . newLine .
-                '        "Keyboard Layout": true,' . newLine .
+                '        "Username": false,' . newLine .
+                '        "Country or Region": false,' . newLine .
                 '        "Motherboard": false,' . newLine .
                 '        "BIOS": false,' . newLine .
                 '        "CPU": false,' . newLine .
@@ -494,27 +515,19 @@ LogEngine(cycleCommandName) {
                 '        "Display GPU": false,' . newLine .
                 '        "Monitor": false,' . newLine .
                 '        "Monitor Count": false,' . newLine .
-                '        "Display Resolution": true,' . newLine .
                 '        "Refresh Rate": false,' . newLine .
-                '        "DPI Scale": true,' . newLine .
                 '        "Color Mode": false,' . newLine .
                 '        "Timeout Before Lock": false' . newLine .
                 '    },' . newLine .
                 '    "Run Telemetry": {' . newLine .
-                '        "Run Telemetry Order": true,' . newLine .
-                '        "Operation Log Line Number": true,' . newLine .
-                '        "Duration in Milliseconds": true,' . newLine .
-                '        "Number of Readings": true,' . newLine .
-                '        "QPC Earliest Reading": true,' . newLine .
+                '        "Duration in Milliseconds": false,' . newLine .
+                '        "Number of Readings": false,' . newLine .
+                '        "QPC Earliest Reading": false,' . newLine .
                 '        "QPC Latest Reading": false,' . newLine .
                 '        "QPC Pre Timestamp": false,' . newLine .
                 '        "QPC Post Timestamp": false,' . newLine .
                 '        "QPC Pre-Post Delta": false,' . newLine .
-                '        "QPC Midpoint Timestamp": true,' . newLine .
-                '        "Tick Count": true,' . newLine .
                 '        "Tick Count Pre": false,' . newLine .
-                '        "UTC Timestamp File Time": true,' . newLine .
-                '        "UTC Timestamp Precise": true,' . newLine .
                 '        "Computer Uptime in Seconds": false,' . newLine .
                 '        "Session Uptime in Seconds": false,' . newLine .
                 '        "Commit Total Bytes": false,' . newLine .
@@ -531,7 +544,7 @@ LogEngine(cycleCommandName) {
                 '        "System Handle Count": false,' . newLine .
                 '        "System Process Count": false,' . newLine .
                 '        "System Thread Count": false,' . newLine .
-                '        "System Disk Free Bytes": true,' . newLine .
+                '        "System Disk Free Bytes": false,' . newLine .
                 '        "System Disk Windows Free Size": false' . newLine .
                 '    }' . newLine .
             '}', "\", "\\")
@@ -543,7 +556,6 @@ LogEngine(cycleCommandName) {
         jsongo.silent_error := false
         try {
             importedConfiguration := jsongo.Parse(FileRead(paths["Project Configuration"]))
-            
         } catch as invalidJsonError {
             LogOperationFailed(operationTrace, A_LineNumber, "Failed to load Configuration File. " . StrReplace(invalidJsonError.Message, "`n", " "))
         }
@@ -552,6 +564,32 @@ LogEngine(cycleCommandName) {
 
         system["Configuration"] := importedConfiguration
         configuration := system["Configuration"]
+
+        for key in [
+            "Project Name", "Library Release", "AutoHotkey Version", "Time Zone Key Name", "Time Zone UTC Offset", "QPC Frequency", "Display Language", "Regional Format", "Input Language", "Keyboard Layout", "Display Resolution", "DPI Scale"
+        ] {
+            configuration["Execution Log"][key] := true
+        }
+
+        for key in [
+            "Run Telemetry Order", "Operation Log Line Number", "QPC Midpoint Timestamp", "Tick Count", "UTC Timestamp File Time", "UTC Timestamp Precise"
+        ] {
+            configuration["Run Telemetry"][key] := true
+        }
+
+        if !configuration["Execution Log"]["Computer Alias"] {
+            configuration["Settings"]["Computer Alias"] := ""
+        }
+
+        SetLogFilenames(telemetry["UTC Timestamp Precise"])
+
+        environment["Computer Name"] := (configuration["Execution Log"]["Computer Name"])
+            ? A_ComputerName
+            : "N/A"
+
+        environment["Username"] := (configuration["Execution Log"]["Username"])
+            ? A_UserName
+            : "N/A"
 
         if configuration["Application Whitelist"].Length != 0 {
             for application in mappings["Applications"] {
@@ -654,8 +692,6 @@ LogEngine(cycleCommandName) {
             }
         }
 
-        SetLogFilenames(StrSplit(telemetry["UTC Timestamp Precise"], ".")[1])
-
         if configuration["Settings"]["Logging Mode"] = "All" {
             logToFile := true
 
@@ -682,7 +718,7 @@ LogEngine(cycleCommandName) {
         hardware["Monitor Count"] := MonitorGetCount()
 
         if configuration["Settings"]["Advanced Mode"] {
-            environment["Operating System"]["Installation Date"] := GetWindowsInstallationDateUtcTimestamp()
+            environment["Operating System"]["Installation Metadata"] := GetWindowsInstallationMetadata()
 
             hardware["CPU"]                  := GetCpu()
             hardware["Display GPU"]          := GetActiveDisplayGpu()
@@ -719,7 +755,7 @@ LogEngine(cycleCommandName) {
         }
 
         if configuration["Settings"]["Advanced Mode"] {
-            executionLogLines.Push("Windows Installation Date" . "|" . environment["Operating System"]["Installation Date"])
+            executionLogLines.Push("Windows Installation Date" . "|" . environment["Operating System"]["Installation Metadata"]["Earliest Recorded Installation UTC Timestamp"])
         }
 
         for executionLogLine in [
@@ -733,7 +769,7 @@ LogEngine(cycleCommandName) {
             "Display Language" .     "|" . environment["Display Language"],
             "Regional Format" .      "|" . environment["Regional Format"],
             "Input Language" .       "|" . environment["Input Language"],
-            "Keyboard Layout" .      "|" .  environment["Keyboard Layout"]
+            "Keyboard Layout" .      "|" . environment["Keyboard Layout"]
         ] {
             executionLogLines.Push(executionLogLine)
         }
@@ -784,9 +820,11 @@ LogEngine(cycleCommandName) {
     }
 
     if configuration.Count != 0 {
+        qpcIntermissionThreshold := telemetry["QPC Midpoint Timestamp"] + (configuration["Settings"]["Intermission Interval"] * 60 * environment["QPC Frequency"])
+
         for runTelemetryLine in [
             "Run Telemetry Order" .           "|" . logging["Counters"]["Run Telemetry Order"],
-            "Operation Log Line Number" .     "|" . operationLogLineNumber,
+            "Operation Log Line Number" .     "|" . runtime["Operation Log Line Number"],
             "Duration in Milliseconds" .      "|" . telemetry["Duration in Milliseconds"],
             "Number of Readings" .            "|" . telemetry["Number of Readings"],
             "QPC Earliest Reading" .          "|" . telemetry["QPC Earliest Reading"],
@@ -859,50 +897,65 @@ LogEngine(cycleCommandName) {
         windowHandle  := overlay["GUI"].Hwnd
         windowVisible := unset
 
-        if DllCall("User32\IsWindowVisible", "Ptr", windowHandle) {
-            windowVisible := true
-        } else {
-            windowVisible := false
-        }
+        if system["Configuration"].Has("Settings") && system["Configuration"]["Settings"].Has("Termination Action") && system["Configuration"]["Settings"]["Termination Action"] = "Make Overlay Opaque and Wait for Escape" {
+            if DllCall("User32\IsWindowVisible", "Ptr", windowHandle) {
+                windowVisible := true
+            } else {
+                windowVisible := false
+            }
 
-        if windowVisible {
-            WinSetTransparent(255, "ahk_id " . overlay["GUI"].Hwnd)
+            if windowVisible {
+                WinSetTransparent(255, "ahk_id " . overlay["GUI"].Hwnd)
+            }
         }
 
         timestampNow := A_Now
 
-        for logFilePath in [
-            paths["Execution Log"],
-            paths["Operation Log"],
-            paths["Run Telemetry"],
-            paths["Symbol Ledger"],
-        ] {
+        logKeys := ["Execution Log", "Operation Log", "Run Telemetry", "Symbol Ledger"]
+        for logKey in logKeys {
+            logFilePath := paths[logKey]
             if !FileExist(logFilePath) {
                 continue
             }
 
-            logFile := FileOpen(logFilePath, "rw")
+            logFile := ""
+            shouldUpdateTimestamp := false
 
-            logFileSize := logFile.Length
-            if logFileSize = 0 {
-                logFile.Close()
+            try {
+                logFile := FileOpen(logFilePath, "rw")
+
+                logFileSize := logFile.Length
+                if logFileSize = 0 {
+                    continue
+                }
+
+                bytesToInspect := (logFileSize >= 2) ? 2 : 1
+                logFile.Seek(-bytesToInspect, 2)
+                trailingBytesBuffer := Buffer(bytesToInspect)
+                logFile.RawRead(trailingBytesBuffer, bytesToInspect)
+
+                if bytesToInspect = 2 && NumGet(trailingBytesBuffer, 0, "UChar") = 13 && NumGet(trailingBytesBuffer, 1, "UChar") = 10 {
+                    logFile.Length := logFileSize - 2
+                } else if NumGet(trailingBytesBuffer, bytesToInspect - 1, "UChar") = 10 {
+                    logFile.Length := logFileSize - 1
+                }
+
+                shouldUpdateTimestamp := true
+            } catch {
                 continue
+            } finally {
+                if IsObject(logFile) {
+                    logFile.Close()
+                }
             }
 
-            bytesToInspect := (logFileSize >= 2) ? 2 : 1
-            logFile.Seek(-bytesToInspect, 2)
-            trailingBytesBuffer := Buffer(bytesToInspect)
-            logFile.RawRead(trailingBytesBuffer, bytesToInspect)
-
-            if bytesToInspect = 2 && NumGet(trailingBytesBuffer, 0, "UChar") = 13 && NumGet(trailingBytesBuffer, 1, "UChar") = 10 {
-                logFile.Length := logFileSize - 2
-            } else if NumGet(trailingBytesBuffer, bytesToInspect - 1, "UChar") = 10 {
-                logFile.Length := logFileSize - 1
+            if shouldUpdateTimestamp {
+                try FileSetTime(timestampNow, logFilePath, "M")
             }
+        }
 
-            logFile.Close()
-
-            FileSetTime(timestampNow, logFilePath, "M")
+        if logging["Cycle"] = "Completed" && system["Configuration"].Has("Settings") && system["Configuration"]["Settings"].Has("Termination Action") && system["Configuration"]["Settings"]["Termination Action"] = "Exit Application" {
+            ExitApp()
         }
 
         logging["Cycle"] := "Stopped"
@@ -915,9 +968,9 @@ OverlayChangeTransparency(transparencyValue) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -938,9 +991,9 @@ OverlayChangeVisibility() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -964,9 +1017,9 @@ OverlayHideLogForMethod(methodNameInput) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -993,9 +1046,9 @@ OverlayShowLogForMethod(methodNameInput) {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1024,9 +1077,9 @@ OverlayStart() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1104,46 +1157,45 @@ OverlayStart() {
     LogOperationCompleted(operationTrace)
 }
 
-OverlayInsertSpacer() {
-    static timingBuffer     := Buffer(24, 0)
-    static qpcPrePointer    := timingBuffer.Ptr
-    static timestampPointer := timingBuffer.Ptr + 8
-    static qpcPostPointer   := timingBuffer.Ptr + 16
-
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
-
-    static methodName := A_ThisFunc
-    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
-    }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [], "Overlay Insert Spacer")
-    operationTrace := LogOperationBegan(operationTrace)
-
-    ; Method has Custom Overlay Rules.
-
-    LogOperationCompleted(operationTrace)
-}
-
 OverlayUpdateCustomLine(overlayKey, overlayValue) {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("overlayKey As Integer, value As String", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("overlayKey As Integer, overlayValue As String [Optional] [Constraint: Single Line]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [overlayKey, overlayValue], "Overlay Update Custom Line")
-    operationTrace := LogOperationBegan(operationTrace)
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [overlayKey, overlayValue])
 
-    ; Method has Custom Overlay Rules.
+    operationTrace["Operation Sequence Number Symbol"] := EncodeIntegerToBase(operationTrace["Operation Sequence Number"], 94)
+
+    operationSequenceNumber := operationTrace["Operation Sequence Number Symbol"]
+    status                  := "B"
+    queryPerformanceCounter := EncodeIntegerToBase(operationTrace["Query Performance Counter"] - system["Telemetry"]["QPC Midpoint Timestamp"], 94)
+    utcTimestampFileTime    := operationTrace["UTC Timestamp File Time"] - system["Telemetry"]["UTC Timestamp File Time"]
+    methodOrContext         := operationTrace["Method Name Symbol"]
+    argumentsOrErrorMessage := ""
+    overlayValueSymbol      := RegisterSymbol(overlayValue, "Overlay")
+
+    if utcTimestampFileTime < 0 {
+        utcTimestampFileTime := "-" . EncodeIntegerToBase(-utcTimestampFileTime, 80)
+    } else {
+        utcTimestampFileTime := EncodeIntegerToBase(utcTimestampFileTime, 80)
+    }
+
+    logRecord := operationSequenceNumber . "|" . status . "|" . queryPerformanceCounter . "|" . utcTimestampFileTime . "|" . methodOrContext . "|" . argumentsOrErrorMessage . "|" . overlayKey . "|" . overlayValueSymbol
+
+    (logToFile)
+        ? FileAppend(logRecord . system["Constants"]["New Line"], system["Paths"]["Operation Log"], "UTF-8-RAW")
+        : system["Logging"]["Operation Log"].Push(logRecord)
+
+    OverlayUpdateLine(overlayKey, overlayValue)
 
     LogOperationCompleted(operationTrace)
 }
@@ -1154,9 +1206,9 @@ StopMacro() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
@@ -1236,8 +1288,8 @@ BuildOperationTrace(methodName, qpcPre, timestamp, qpcPost, arguments := [], ove
 }
 
 LogOperationBegan(operationTrace, overlayValue := unset) {
-    methodName    := operationTrace["Method Name"]
     hasValidation := operationTrace.Has("Validation")
+    methodName    := operationTrace["Method Name"]
 
     operationTrace["Operation Sequence Number Symbol"] := EncodeIntegerToBase(operationTrace["Operation Sequence Number"], 94)
 
@@ -1251,9 +1303,9 @@ LogOperationBegan(operationTrace, overlayValue := unset) {
     overlayValueSymbol      := ""
 
     if utcTimestampFileTime < 0 {
-        utcTimestampFileTime := "|" . EncodeIntegerToBase(-utcTimestampFileTime, 94)
+        utcTimestampFileTime := "-" . EncodeIntegerToBase(-utcTimestampFileTime, 80)
     } else {
-        utcTimestampFileTime := EncodeIntegerToBase(utcTimestampFileTime, 94)
+        utcTimestampFileTime := EncodeIntegerToBase(utcTimestampFileTime, 80)
     }
 
     if operationTrace.Has("Arguments") {
@@ -1362,29 +1414,16 @@ LogOperationBegan(operationTrace, overlayValue := unset) {
     }
 
     if operationTrace.Has("Overlay Base Value") || IsSet(overlayValue) {
-        switch methodName {
-            case "OverlayInsertSpacer":
-                operationTrace["Overlay Key"]    := AssignNewOverlayKey()
-                operationTrace["Overlay Value"]  := ""
-                operationTrace["Overlay Symbol"] := RegisterSymbol(operationTrace["Overlay Value"], "Overlay")
-                OverlayUpdateLine(operationTrace["Overlay Key"], operationTrace["Overlay Value"])
-            case "OverlayUpdateCustomLine":
-                operationTrace["Overlay Key"]    := operationTrace["Arguments"][1]
-                operationTrace["Overlay Value"]  := operationTrace["Arguments"][2]
-                operationTrace["Overlay Symbol"] := RegisterSymbol(operationTrace["Overlay Value"], "Overlay")
-                OverlayUpdateLine(operationTrace["Overlay Key"], operationTrace["Overlay Value"])
-            default:
-                if !IsSet(overlayValue) {
-                    operationTrace["Overlay Value"] := operationTrace["Overlay Base Value"]
-                } else {
-                    operationTrace["Overlay Value"] := overlayValue
-                }
+        if !IsSet(overlayValue) {
+            operationTrace["Overlay Value"] := operationTrace["Overlay Base Value"]
+        } else {
+            operationTrace["Overlay Value"] := overlayValue
+        }
 
-                if methodRegistry[methodName]["Overlay Log"] {
-                    operationTrace["Overlay Key"]    := AssignNewOverlayKey()
-                    operationTrace["Overlay Symbol"] := RegisterSymbol(operationTrace["Overlay Value"], "Overlay")
-                    OverlayUpdateLine(operationTrace["Overlay Key"], operationTrace["Overlay Value"] . overlay["Status"]["Began"])
-                }
+        if methodRegistry[methodName]["Overlay Log"] {
+            operationTrace["Overlay Key"]    := AssignNewOverlayKey()
+            operationTrace["Overlay Symbol"] := RegisterSymbol(operationTrace["Overlay Value"], "Overlay")
+            OverlayUpdateLine(operationTrace["Overlay Key"], operationTrace["Overlay Value"] . overlay["Status"]["Began"])
         }
 
         if operationTrace.Has("Overlay Key") {
@@ -1401,7 +1440,9 @@ LogOperationBegan(operationTrace, overlayValue := unset) {
         logRecord .= "|" . argumentsOrErrorMessage
     }
 
-    logToFile ? FileAppend(logRecord . system["Constants"]["New Line"], system["Paths"]["Operation Log"], "UTF-8-RAW") : system["Logging"]["Operation Log"].Push(logRecord)
+    (logToFile)
+        ? FileAppend(logRecord . system["Constants"]["New Line"], system["Paths"]["Operation Log"], "UTF-8-RAW")
+        : system["Logging"]["Operation Log"].Push(logRecord)
 
     if hasValidation {
         LogOperationFailed(operationTrace, methodRegistry[methodName]["Validation Line"], operationTrace["Validation"])
@@ -1425,9 +1466,9 @@ LogOperationCompleted(operationTrace) {
         OverlayUpdateStatus(operationTrace, "Completed")
     }
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     qpcPre  := NumGet(qpcPrePointer, "Int64")
     qpcPost := NumGet(qpcPostPointer, "Int64")
@@ -1437,9 +1478,9 @@ LogOperationCompleted(operationTrace) {
     utcTimestampFileTime    := NumGet(timestampPointer, "Int64") - system["Telemetry"]["UTC Timestamp File Time"]
 
     if utcTimestampFileTime < 0 {
-        utcTimestampFileTime := "|" . EncodeIntegerToBase(-utcTimestampFileTime, 94)
+        utcTimestampFileTime := "-" . EncodeIntegerToBase(-utcTimestampFileTime, 80)
     } else {
-        utcTimestampFileTime := EncodeIntegerToBase(utcTimestampFileTime, 94)
+        utcTimestampFileTime := EncodeIntegerToBase(utcTimestampFileTime, 80)
     }
 
     logRecord :=
@@ -1453,7 +1494,9 @@ LogOperationCompleted(operationTrace) {
             context                     ; Method or Context
     }
 
-    logToFile ? FileAppend(logRecord . system["Constants"]["New Line"], system["Paths"]["Operation Log"], "UTF-8-RAW") : system["Logging"]["Operation Log"].Push(logRecord)
+    (logToFile)
+        ? FileAppend(logRecord . system["Constants"]["New Line"], system["Paths"]["Operation Log"], "UTF-8-RAW")
+        : system["Logging"]["Operation Log"].Push(logRecord)
 
     if operationTrace.Has("Overlay Base Value") {
         if qpcPost > qpcIntermissionThreshold {
@@ -1501,9 +1544,9 @@ LogOperationFailed(operationTrace, errorLineNumber := 0, errorMessage := "") {
         OverlayUpdateStatus(operationTrace, "Failed")
     }
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     qpcPre  := NumGet(qpcPrePointer, "Int64")
     qpcPost := NumGet(qpcPostPointer, "Int64")
@@ -1529,9 +1572,9 @@ LogOperationFailed(operationTrace, errorLineNumber := 0, errorMessage := "") {
     queryPerformanceCounter := EncodeIntegerToBase(queryPerformanceCounter - system["Telemetry"]["QPC Midpoint Timestamp"], 94)
     utcTimestampFileTime    := utcTimestampFileTime - system["Telemetry"]["UTC Timestamp File Time"]
     if utcTimestampFileTime < 0 {
-        utcTimestampFileTime := "|" . EncodeIntegerToBase(-utcTimestampFileTime, 94)
+        utcTimestampFileTime := "-" . EncodeIntegerToBase(-utcTimestampFileTime, 80)
     } else {
-        utcTimestampFileTime := EncodeIntegerToBase(utcTimestampFileTime, 94)
+        utcTimestampFileTime := EncodeIntegerToBase(utcTimestampFileTime, 80)
     }
 
     logRecord :=
@@ -1542,7 +1585,9 @@ LogOperationFailed(operationTrace, errorLineNumber := 0, errorMessage := "") {
         context                   "|" . ; Method or Context
         errorMessageOperationLog        ; Arguments or Error Message
 
-    logToFile ? FileAppend(logRecord . system["Constants"]["New Line"], system["Paths"]["Operation Log"], "UTF-8-RAW") : system["Logging"]["Operation Log"].Push(logRecord)
+    (logToFile)
+        ? FileAppend(logRecord . system["Constants"]["New Line"], system["Paths"]["Operation Log"], "UTF-8-RAW")
+        : system["Logging"]["Operation Log"].Push(logRecord)
 
     LogEngine("Fail")
 
@@ -1585,9 +1630,9 @@ LogOperationSkipped(operationTrace) {
         OverlayUpdateStatus(operationTrace, "Skipped")
     }
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     qpcPre  := NumGet(qpcPrePointer, "Int64")
     qpcPost := NumGet(qpcPostPointer, "Int64")
@@ -1597,9 +1642,9 @@ LogOperationSkipped(operationTrace) {
     utcTimestampFileTime    := NumGet(timestampPointer, "Int64") - system["Telemetry"]["UTC Timestamp File Time"]
 
     if utcTimestampFileTime < 0 {
-        utcTimestampFileTime := "|" . EncodeIntegerToBase(-utcTimestampFileTime, 94)
+        utcTimestampFileTime := "-" . EncodeIntegerToBase(-utcTimestampFileTime, 80)
     } else {
-        utcTimestampFileTime := EncodeIntegerToBase(utcTimestampFileTime, 94)
+        utcTimestampFileTime := EncodeIntegerToBase(utcTimestampFileTime, 80)
     }
 
     logRecord :=
@@ -1613,7 +1658,9 @@ LogOperationSkipped(operationTrace) {
             context                     ; Method or Context
     }
 
-    logToFile ? FileAppend(logRecord . system["Constants"]["New Line"], system["Paths"]["Operation Log"], "UTF-8-RAW") : system["Logging"]["Operation Log"].Push(logRecord)
+    (logToFile)
+        ? FileAppend(logRecord . system["Constants"]["New Line"], system["Paths"]["Operation Log"], "UTF-8-RAW")
+        : system["Logging"]["Operation Log"].Push(logRecord)
 
     if operationTrace.Has("Overlay Base Value") {
         if qpcPost > qpcIntermissionThreshold {
@@ -1643,54 +1690,37 @@ OverlayUpdateStatus(operationTrace, newStatus) {
     overlaykey := operationTrace["Overlay Key"]
 
     currentText := overlay["Lines"][overlayKey]
-
-    if operationTrace["Method Name"] !== "OverlayInsertSpacer" && operationTrace["Method Name"] !== "OverlayUpdateCustomLine" {
-        switch newStatus {
-            case "Skipped":
-                OverlayUpdateLine(overlayKey, StrReplace(currentText, overlay["Status"]["Began"], overlay["Status"]["Skipped"]))
-            case "Completed":
-                OverlayUpdateLine(overlayKey, StrReplace(currentText, overlay["Status"]["Began"], overlay["Status"]["Completed"]))
-            case "Failed":
-                OverlayUpdateLine(overlayKey, StrReplace(currentText, overlay["Status"]["Began"], overlay["Status"]["Failed"]))
-        }
+    switch newStatus {
+        case "Skipped":
+            OverlayUpdateLine(overlayKey, StrReplace(currentText, overlay["Status"]["Began"], overlay["Status"]["Skipped"]))
+        case "Completed":
+            OverlayUpdateLine(overlayKey, StrReplace(currentText, overlay["Status"]["Began"], overlay["Status"]["Completed"]))
+        case "Failed":
+            OverlayUpdateLine(overlayKey, StrReplace(currentText, overlay["Status"]["Began"], overlay["Status"]["Failed"]))
     }
 }
 
-RegisterSymbol(value, type, writeToSymbolLedger := true) {
+RegisterSymbol(value, symbolType, writeToSymbolLedger := true) {
     global symbolLedger
     global system
 
-    newLine := system["Constants"]["New Line"]
-
-    typeCharacter := SubStr(type, 1, 1)
-    entryExists   := true
-
-    symbolLine := unset
-    if !symbolLedger[type].Has(value) {
-        entryExists := false
-        counter     := ++system["Logging"]["Counters"][type]
-
-        if type = "Argument" || type = "Whitelist" {
-            symbolLedger[type][value] := EncodeIntegerToBase(counter, 92)
-        } else {
-            symbolLedger[type][value] := EncodeIntegerToBase(counter, 94)
-        }
+    typeLedger := symbolLedger[symbolType]
+    if typeLedger.Has(value) {
+        return typeLedger[value]
     }
 
-    if !entryExists && writeToSymbolLedger {
-        symbolLine :=
-            value . "|" .
-            typeCharacter . "|" .
-            symbolLedger[type][value]
+    counter := ++system["Logging"]["Counters"][symbolType]
+    symbol  := EncodeIntegerToBase(counter, 80)
+    typeLedger[value] := symbol
 
-        if logToFile {
-            FileAppend(symbolLine . newLine, system["Paths"]["Symbol Ledger"], "UTF-8-RAW")
-        } else {
-            system["Logging"]["Symbol Ledger"].Push(symbolLine)
-        }
+    if writeToSymbolLedger {
+        symbolTypeCharacter := SubStr(symbolType, 1, 1)
+        symbolLine := value . "|" . symbolTypeCharacter . "|" . symbol
+
+        (logToFile)
+            ? FileAppend(symbolLine . system["Constants"]["New Line"], system["Paths"]["Symbol Ledger"], "UTF-8-RAW")
+            : system["Logging"]["Symbol Ledger"].Push(symbolLine)
     }
-
-    symbol := symbolLedger[type][value]
 
     return symbol
 }
@@ -1731,7 +1761,7 @@ SetLogFilenames(utcTimestamp) {
         if hasPreviousLogPaths && FileExist(newLogPath) {
             return
         }
-        
+
         newLogPaths[logName] := newLogPath
     }
 
@@ -1755,43 +1785,43 @@ SetLogFilenames(utcTimestamp) {
 ; **************************** ;
 
 GetBaseCharacterSet(baseType) {
-    static cachedCharacterSets := Map()
-    if cachedCharacterSets.Has(baseType) {
-        return cachedCharacterSets[baseType]
+    static cachedBaseCharacterSets := Map()
+    if cachedBaseCharacterSet := cachedBaseCharacterSets.Get(baseType, 0) {
+        return cachedBaseCharacterSet
     }
 
-    static excludedAsciiCodePoints := Map(
+    excludedAsciiCodePoints := Map(
         0x7C, 94, ; | VERTICAL LINE
-        0x22, 92, ; " QUOTATION MARK
-        0x5C, 92, ; \ REVERSE SOLIDUS
+        0x22, 86, ; " QUOTATION MARK
         0x2A, 86, ; * ASTERISK
         0x2F, 86, ; / SOLIDUS
         0x3A, 86, ; : COLON
         0x3C, 86, ; < LESS-THAN SIGN
         0x3E, 86, ; > GREATER-THAN SIGN
         0x3F, 86, ; ? QUESTION MARK
-        0x20, 66, ;   SPACE
-        0x21, 66, ; ! EXCLAMATION MARK
-        0x23, 66, ; # NUMBER SIGN
-        0x24, 66, ; $ DOLLAR SIGN
-        0x25, 66, ; % PERCENT SIGN
-        0x26, 66, ; & AMPERSAND
-        0x27, 66, ; ' APOSTROPHE
-        0x28, 66, ; ( LEFT PARENTHESIS
-        0x29, 66, ; ) RIGHT PARENTHESIS
-        0x2B, 66, ; + PLUS SIGN
-        0x2C, 66, ; , COMMA
-        0x3B, 66, ; ; SEMICOLON
-        0x3D, 66, ; = EQUALS SIGN
-        0x40, 66, ; @ COMMERCIAL AT
-        0x5B, 66, ; [ LEFT SQUARE BRACKET
-        0x5D, 66, ; ] RIGHT SQUARE BRACKET
-        0x5E, 66, ; ^ CIRCUMFLEX ACCENT
-        0x60, 66, ; ` GRAVE ACCENT
-        0x7B, 66, ; { LEFT CURLY BRACKET
-        0x7D, 66, ; } RIGHT CURLY BRACKET
-        0x2D, 62, ; - HYPHEN-MINUS
+        0x5C, 86, ; \ REVERSE SOLIDUS
+        0x20, 80, ;   SPACE
+        0x28, 80, ; ( LEFT PARENTHESIS
+        0x29, 80, ; ) RIGHT PARENTHESIS
+        0x2C, 80, ; , COMMA
+        0x2D, 80, ; - HYPHEN-MINUS
+        0x60, 80, ; ` GRAVE ACCENT
+        0x24, 70, ; $ DOLLAR SIGN
+        0x25, 70, ; % PERCENT SIGN
+        0x26, 70, ; & AMPERSAND
+        0x27, 70, ; ' APOSTROPHE
+        0x3B, 70, ; ; SEMICOLON
+        0x5B, 70, ; [ LEFT SQUARE BRACKET
+        0x5D, 70, ; ] RIGHT SQUARE BRACKET
+        0x5E, 70, ; ^ CIRCUMFLEX ACCENT
+        0x7B, 70, ; { LEFT CURLY BRACKET
+        0x7D, 70, ; } RIGHT CURLY BRACKET
+        0x21, 62, ; ! EXCLAMATION MARK
+        0x23, 62, ; # NUMBER SIGN
+        0x2B, 62, ; + PLUS SIGN
         0x2E, 62, ; . FULL STOP
+        0x3D, 62, ; = EQUALS SIGN
+        0x40, 62, ; @ COMMERCIAL AT
         0x5F, 62, ; _ LOW LINE
         0x7E, 62, ; ~ TILDE
         0x30, 52, ; 0 DIGIT ZERO
@@ -1803,7 +1833,39 @@ GetBaseCharacterSet(baseType) {
         0x36, 52, ; 6 DIGIT SIX
         0x37, 52, ; 7 DIGIT SEVEN
         0x38, 52, ; 8 DIGIT EIGHT
-        0x39, 52  ; 9 DIGIT NINE
+        0x39, 52, ; 9 DIGIT NINE
+        0x61, 26, ; a LATIN SMALL LETTER A
+        0x62, 26, ; b LATIN SMALL LETTER B
+        0x63, 26, ; c LATIN SMALL LETTER C
+        0x64, 26, ; d LATIN SMALL LETTER D
+        0x65, 26, ; e LATIN SMALL LETTER E
+        0x66, 26, ; f LATIN SMALL LETTER F
+        0x67, 26, ; g LATIN SMALL LETTER G
+        0x68, 26, ; h LATIN SMALL LETTER H
+        0x69, 26, ; i LATIN SMALL LETTER I
+        0x6A, 26, ; j LATIN SMALL LETTER J
+        0x6B, 26, ; k LATIN SMALL LETTER K
+        0x6C, 26, ; l LATIN SMALL LETTER L
+        0x6D, 26, ; m LATIN SMALL LETTER M
+        0x6E, 26, ; n LATIN SMALL LETTER N
+        0x6F, 26, ; o LATIN SMALL LETTER O
+        0x70, 26, ; p LATIN SMALL LETTER P
+        0x71, 26, ; q LATIN SMALL LETTER Q
+        0x72, 26, ; r LATIN SMALL LETTER R
+        0x73, 26, ; s LATIN SMALL LETTER S
+        0x74, 26, ; t LATIN SMALL LETTER T
+        0x75, 26, ; u LATIN SMALL LETTER U
+        0x76, 26, ; v LATIN SMALL LETTER V
+        0x77, 26, ; w LATIN SMALL LETTER W
+        0x78, 26, ; x LATIN SMALL LETTER X
+        0x79, 26, ; y LATIN SMALL LETTER Y
+        0x7A, 26, ; z LATIN SMALL LETTER Z
+        0x41, 20, ; A LATIN CAPITAL LETTER A
+        0x45, 20, ; E LATIN CAPITAL LETTER E
+        0x49, 20, ; I LATIN CAPITAL LETTER I
+        0x4F, 20, ; O LATIN CAPITAL LETTER O
+        0x55, 20, ; U LATIN CAPITAL LETTER U
+        0x59, 20  ; Y LATIN CAPITAL LETTER Y
     )
 
     baseCharacters := ""
@@ -1828,37 +1890,46 @@ GetBaseCharacterSet(baseType) {
     }
 
     baseRadix := baseCharacterArray.Length
+    bitsPerChar := Log(baseRadix) / Log(2)
     digitBytesBuffer := Buffer(baseRadix, 0)
     StrPut(baseCharacters, digitBytesBuffer, baseRadix, "CP0")
 
-    characterSetResult := Map(
-        "Characters",      baseCharacters,
-        "Base Radix",      baseRadix,
-        "Chunk Radix 4",   baseRadix ** 4,
-        "Digit Map",       baseDigitByCharacterMap,
-        "Char Array",      baseCharacterArray,
-        "Digit Bytes",     digitBytesBuffer,
-        "Digit Map Bytes", digitMapBytesBuffer,
-        "Sha256 Length",   Ceil(256 * Log(2) / Log(baseRadix))
-    )
+    baseCharacterSetResult := {
+        BaseType:         baseType,
+        Characters:       baseCharacters,
+        BaseRadix:        baseRadix,
+        ZeroChar:         baseCharacterArray[1],
+        MaxChar:          baseCharacterArray[-1],
+        BitsPerChar:      bitsPerChar,
+        ChunkRadix4:      baseRadix ** 4,
+        DigitMap:         baseDigitByCharacterMap,
+        CharArray:        baseCharacterArray,
+        DigitBytes:       digitBytesBuffer,
+        DigitBytesPtr:    digitBytesBuffer.Ptr,
+        DigitMapBytes:    digitMapBytesBuffer,
+        DigitMapBytesPtr: digitMapBytesBuffer.Ptr,
+        Int64Length:      Ceil(64 / bitsPerChar),
+        UuidLength:       Ceil(128 / bitsPerChar),
+        Sha256Length:     Ceil(256 / bitsPerChar),
+        Sha512Length:     Ceil(512 / bitsPerChar)
+    }
 
-    cachedCharacterSets[baseType] := characterSetResult
+    cachedBaseCharacterSets[baseType] := baseCharacterSetResult
 
-    return characterSetResult
+    return baseCharacterSetResult
 }
 
 EncodeIntegerToBase(integerValue, baseType) {
-    static charArraysByBase := Map()
-    if !charArraysByBase.Has(baseType) {
-        charArraysByBase[baseType] := GetBaseCharacterSet(baseType)["Char Array"]
+    static cachedCharacterSetsByBase := Map()
+    if !(cachedCharacterSet := cachedCharacterSetsByBase.Get(baseType, 0)) {
+        cachedCharacterSet := cachedCharacterSetsByBase[baseType] := GetBaseCharacterSet(baseType)
     }
 
-    charArray := charArraysByBase[baseType]
-    baseRadix := charArray.Length
+    charArray := cachedCharacterSet.CharArray
+    baseRadix := cachedCharacterSet.BaseRadix
 
     if integerValue = 0 {
-        baseText := charArray[1]
-        return baseText
+        return cachedCharacterSet.ZeroChar
     }
 
     baseText := ""
@@ -1871,13 +1942,13 @@ EncodeIntegerToBase(integerValue, baseType) {
 }
 
 DecodeBaseToInteger(baseText, baseType) {
-    static digitMapsByBase := Map()
-    if !digitMapsByBase.Has(baseType) {
-        digitMapsByBase[baseType] := GetBaseCharacterSet(baseType)["Digit Map"]
+    static cachedCharacterSetsByBase := Map()
+    if !(cachedCharacterSet := cachedCharacterSetsByBase.Get(baseType, 0)) {
+        cachedCharacterSet := cachedCharacterSetsByBase[baseType] := GetBaseCharacterSet(baseType)
     }
 
-    digitMap  := digitMapsByBase[baseType]
-    baseRadix := digitMap.Count
+    digitMap  := cachedCharacterSet.DigitMap
+    baseRadix := cachedCharacterSet.BaseRadix
 
     integerValue := 0
     Loop Parse, baseText {
@@ -1888,22 +1959,15 @@ DecodeBaseToInteger(baseText, baseType) {
 }
 
 EncodeSha256HexToBase(hexSha256, baseType) {
-    static cachedSetsByBase := Map()
-    if !cachedSetsByBase.Has(baseType) {
-        baseCharacterSet := GetBaseCharacterSet(baseType)
-        cachedSetsByBase[baseType] := {
-            BaseRadix:      baseCharacterSet["Base Radix"],
-            ChunkRadix:     baseCharacterSet["Chunk Radix 4"],
-            CharArray:      baseCharacterSet["Char Array"],
-            RequiredLength: baseCharacterSet["Sha256 Length"]
-        }
+    static cachedCharacterSetsByBase := Map()
+    if !(cachedCharacterSet := cachedCharacterSetsByBase.Get(baseType, 0)) {
+        cachedCharacterSet := cachedCharacterSetsByBase[baseType] := GetBaseCharacterSet(baseType)
     }
 
-    cachedSet      := cachedSetsByBase[baseType]
-    baseRadix      := cachedSet.BaseRadix
-    chunkRadix     := cachedSet.ChunkRadix
-    charArray      := cachedSet.CharArray
-    requiredLength := cachedSet.RequiredLength
+    baseRadix      := cachedCharacterSet.BaseRadix
+    chunkRadix     := cachedCharacterSet.ChunkRadix4
+    charArray      := cachedCharacterSet.CharArray
+    requiredLength := cachedCharacterSet.Sha256Length
 
     limbs := [0, 0, 0, 0, 0, 0, 0, 0]
     firstNonZeroLimbIndex := 9
@@ -1955,50 +2019,45 @@ EncodeSha256HexToBase(hexSha256, baseType) {
 
     paddingLength := requiredLength - StrLen(baseText)
     if paddingLength > 0 {
-        baseText := StrReplace(Format("{:" . paddingLength . "}", ""), " ", charArray[1]) . baseText
+        baseText := StrReplace(Format("{:" . paddingLength . "}", ""), " ", cachedCharacterSet.ZeroChar) . baseText
     }
 
     return baseText
 }
 
 DecodeBaseToSha256Hex(baseText, baseType) {
-    static cachedSetsByBase := Map()
-    if !cachedSetsByBase.Has(baseType) {
-        baseCharacterSet := GetBaseCharacterSet(baseType)
-        cachedSetsByBase[baseType] := {
-            BaseRadix:  baseCharacterSet["Base Radix"],
-            ChunkRadix: baseCharacterSet["Chunk Radix 4"],
-            DigitMap:   baseCharacterSet["Digit Map"]
-        }
+    static cachedCharacterSetsByBase := Map()
+    if !(cachedCharacterSet := cachedCharacterSetsByBase.Get(baseType, 0)) {
+        cachedCharacterSet := cachedCharacterSetsByBase[baseType] := GetBaseCharacterSet(baseType)
     }
 
-    cachedSet  := cachedSetsByBase[baseType]
-    baseRadix  := cachedSet.BaseRadix
-    chunkRadix := cachedSet.ChunkRadix
-    digitMap   := cachedSet.DigitMap
+    baseRadix        := cachedCharacterSet.BaseRadix
+    chunkRadix       := cachedCharacterSet.ChunkRadix4
+    digitMapBytesPtr := cachedCharacterSet.DigitMapBytesPtr
 
-    limbs := [0, 0, 0, 0, 0, 0, 0, 0]
-    textLength := StrLen(baseText)
-    characterIndex := 1
+    limbs      := [0, 0, 0, 0, 0, 0, 0, 0]
+    textPtr    := StrPtr(baseText)
+    byteLength := StrLen(baseText) * 2
+    offset     := 0
 
-    while characterIndex <= textLength {
-        remainingCharacters := textLength - characterIndex + 1
+    while offset < byteLength {
+        remainingBytes := byteLength - offset
 
-        if remainingCharacters >= 4 {
-            chunkValue := digitMap[SubStr(baseText, characterIndex, 1)]
-            chunkValue := chunkValue * baseRadix + digitMap[SubStr(baseText, characterIndex + 1, 1)]
-            chunkValue := chunkValue * baseRadix + digitMap[SubStr(baseText, characterIndex + 2, 1)]
-            chunkValue := chunkValue * baseRadix + digitMap[SubStr(baseText, characterIndex + 3, 1)]
+        if remainingBytes >= 8 {
+            chunkValue := NumGet(digitMapBytesPtr, NumGet(textPtr, offset, "UShort"), "UChar")
+            chunkValue := chunkValue * baseRadix + NumGet(digitMapBytesPtr, NumGet(textPtr, offset + 2, "UShort"), "UChar")
+            chunkValue := chunkValue * baseRadix + NumGet(digitMapBytesPtr, NumGet(textPtr, offset + 4, "UShort"), "UChar")
+            chunkValue := chunkValue * baseRadix + NumGet(digitMapBytesPtr, NumGet(textPtr, offset + 6, "UShort"), "UChar")
             chunkMultiplier := chunkRadix
-            characterIndex += 4
+            offset += 8
         } else {
             chunkValue := 0
             chunkMultiplier := 1
 
-            Loop remainingCharacters {
-                chunkValue := chunkValue * baseRadix + digitMap[SubStr(baseText, characterIndex, 1)]
+            while offset < byteLength {
+                chunkValue := chunkValue * baseRadix + NumGet(digitMapBytesPtr, NumGet(textPtr, offset, "UShort"), "UChar")
                 chunkMultiplier *= baseRadix
-                characterIndex += 1
+                offset += 2
             }
         }
 
@@ -2021,175 +2080,174 @@ DecodeBaseToSha256Hex(baseText, baseType) {
 ; Helper Methods               ;
 ; **************************** ;
 
-BatchAppendExecutionLog(array) {
+BatchAppendExecutionLog(executionLogLines) {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("array as Array", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("executionLogLines as Array", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [array])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [executionLogLines])
 
     newLine := system["Constants"]["New Line"]
 
-    if array.Length != 0 {
+    executionLogLineCount := executionLogLines.Length
+    if executionLogLineCount != 0 {
         consolidatedExecutionLog := ""
-        for index, value in array {
-            if array.Length != index {
-                consolidatedExecutionLog := consolidatedExecutionLog . value . newLine
+        for index, line in executionLogLines {
+            if executionLogLineCount != index {
+                consolidatedExecutionLog .= line . newLine
             } else {
-                consolidatedExecutionLog := consolidatedExecutionLog . value
+                consolidatedExecutionLog .= line
             }
         }
 
-        if logToFile {
-            FileAppend(consolidatedExecutionLog . newLine, system["Paths"]["Execution Log"], "UTF-8-RAW")
-        } else {
-            system["Logging"]["Execution Log"].Push(consolidatedExecutionLog)
-        }
+        (logToFile)
+            ? FileAppend(consolidatedExecutionLog . newLine, system["Paths"]["Execution Log"], "UTF-8-RAW")
+            : system["Logging"]["Execution Log"].Push(consolidatedExecutionLog)
     }
 }
 
-BatchAppendOperationLog(array) {
+BatchAppendOperationLog(operationLogLines) {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("array as Array", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("operationLogLines as Array", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [array])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [operationLogLines])
 
     newLine := system["Constants"]["New Line"]
 
-    if array.Length != 0 {
+    operationLogLineCount := operationLogLines.Length
+    if operationLogLineCount != 0 {
         consolidatedOperationLog := ""
-        for index, value in array {
-            if array.Length != index {
-                consolidatedOperationLog := consolidatedOperationLog . value . newLine
+        for index, line in operationLogLines {
+            if operationLogLineCount != index {
+                consolidatedOperationLog .= line . newLine
             } else {
-                consolidatedOperationLog := consolidatedOperationLog . value
+                consolidatedOperationLog .= line
             }
         }
 
-        if logToFile {
-            FileAppend(consolidatedOperationLog . newLine, system["Paths"]["Operation Log"], "UTF-8-RAW")
-        } else {
-            system["Logging"]["Operation Log"].Push(consolidatedOperationLog)
-        }
+        (logToFile)
+            ? FileAppend(consolidatedOperationLog . newLine, system["Paths"]["Operation Log"], "UTF-8-RAW")
+            : system["Logging"]["Operation Log"].Push(consolidatedOperationLog)
     }
 }
 
-BatchAppendRunTelemetry(array) {
+BatchAppendRunTelemetry(runTelemetryLines) {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("array as Array", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("runTelemetryLines as Array", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [array])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [runTelemetryLines])
 
     newLine := system["Constants"]["New Line"]
 
-    if array.Length != 0 {
+    runTelemetryLineCount := runTelemetryLines.Length
+    if runTelemetryLineCount != 0 {
         consolidatedRunTelemetry := ""
-        for index, value in array {
-            if array.Length != index {
-                consolidatedRunTelemetry := consolidatedRunTelemetry . value . newLine
+        for index, line in runTelemetryLines {
+            if runTelemetryLineCount != index {
+                consolidatedRunTelemetry .= line . newLine
             } else {
-                consolidatedRunTelemetry := consolidatedRunTelemetry . value
+                consolidatedRunTelemetry .= line
             }
         }
 
-        if logToFile {
-            FileAppend(consolidatedRunTelemetry . newLine, system["Paths"]["Run Telemetry"], "UTF-8-RAW")
-        } else {
-            system["Logging"]["Run Telemetry"].Push(consolidatedRunTelemetry)
-        }
+        (logToFile)
+            ? FileAppend(consolidatedRunTelemetry . newLine, system["Paths"]["Run Telemetry"], "UTF-8-RAW")
+            : system["Logging"]["Run Telemetry"].Push(consolidatedRunTelemetry)
     }
 }
 
-BatchAppendSymbolLedger(symbolType, array) {
+BatchAppendSymbolLedger(symbolType, symbolLedgerLines) {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         symbolTypeWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}", "{7}", "{8}"', "Argument", "Context", "Error", "Label", "Method", "Overlay", "Value", "Whitelist")
-        RegisterMethod("symbolType As String [Optional] [Whitelist: " . symbolTypeWhitelist . "], array As Array", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("symbolType As String [Optional] [Whitelist: " . symbolTypeWhitelist . "], symbolLedgerLines As Array", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [symbolType, array])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [symbolType, symbolLedgerLines])
 
     newLine := system["Constants"]["New Line"]
 
-    symbolLedgerArray := []
-    if symbolType = "" {
-        for value in array {
-            symbolLedgerArray.Push(value)
-        }
-    } else {
-        for value in array {
-            if !symbolLedger[symbolType].Has(value) {
-                symbolLedgerArray.Push(value)
-            }
-        }
-    }
-
-    if symbolLedgerArray.Length != 0 {
-        symbolLedgerArray := RemoveDuplicatesFromArray(symbolLedgerArray)
-
-        consolidatedSymbolLedger := ""
+    if symbolLedgerLines.Length != 0 {
+        uniqueSymbolLines := []
         if symbolType = "" {
-            for index, value in symbolLedgerArray {
-                if symbolLedgerArray.Length != index {
-                    consolidatedSymbolLedger := consolidatedSymbolLedger . value . newLine
-                } else {
-                    consolidatedSymbolLedger := consolidatedSymbolLedger . value
-                }
+            for line in symbolLedgerLines {
+                uniqueSymbolLines.Push(line)
             }
         } else {
-            typeCharacter := SubStr(symbolType, 1, 1)
-            for index, value in symbolLedgerArray {
-                symbol := RegisterSymbol(value, symbolType, false)
-
-                if symbolLedgerArray.Length != index {
-                    consolidatedSymbolLedger := consolidatedSymbolLedger . value . "|" . typeCharacter . "|" . symbol . newLine
-                } else {
-                    consolidatedSymbolLedger := consolidatedSymbolLedger . value . "|" . typeCharacter . "|" . symbol
+            symbolTypeLedger := symbolLedger[symbolType]
+            for line in symbolLedgerLines {
+                if !symbolTypeLedger.Has(line) {
+                    uniqueSymbolLines.Push(line)
                 }
             }
         }
 
-        if logToFile {
-            FileAppend(consolidatedSymbolLedger . newLine, system["Paths"]["Symbol Ledger"], "UTF-8-RAW")
-        } else {
-            system["Logging"]["Symbol Ledger"].Push(consolidatedSymbolLedger)
+        uniqueSymbolLines     := RemoveDuplicatesFromArray(uniqueSymbolLines)
+        uniqueSymbolLineCount := uniqueSymbolLines.Length
+
+        if uniqueSymbolLineCount != 0 {
+            consolidatedSymbolLedger := ""
+            if symbolType = "" {
+                for index, line in uniqueSymbolLines {
+                    if uniqueSymbolLineCount != index {
+                        consolidatedSymbolLedger .= line . newLine
+                    } else {
+                        consolidatedSymbolLedger .= line
+                    }
+                }
+            } else {
+                symbolTypeCharacter := SubStr(symbolType, 1, 1)
+                for index, line in uniqueSymbolLines {
+                    registeredSymbol := RegisterSymbol(line, symbolType, false)
+
+                    if uniqueSymbolLineCount != index {
+                        consolidatedSymbolLedger .= line . "|" . symbolTypeCharacter . "|" . registeredSymbol . newLine
+                    } else {
+                        consolidatedSymbolLedger .= line . "|" . symbolTypeCharacter . "|" . registeredSymbol
+                    }
+                }
+            }
+
+            (logToFile)
+                ? FileAppend(consolidatedSymbolLedger . newLine, system["Paths"]["Symbol Ledger"], "UTF-8-RAW")
+                : system["Logging"]["Symbol Ledger"].Push(consolidatedSymbolLedger)
         }
     }
 }
@@ -2200,9 +2258,9 @@ OverlayIsVisible() {
     static timestampPointer := timingBuffer.Ptr + 8
     static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPrePointer)
-    DllCall(getSystemTimeAsFileTimeAddress, "Ptr", timestampPointer)
-    DllCall(queryPerformanceCounterAddress, "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
