@@ -25,7 +25,7 @@ PreventSystemGoingIdleUntilTimestamp(utcTimestamp) {
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [utcTimestamp], "Prevent System Going Idle Until Timestamp")
     utcTimestampLabel := FormatTime(RegExReplace(SubStr(utcTimestamp, 1, 19), "\D") . " L1033", "dddd '@' HH:mm:ss 'UTC'")
     overlayValue      := Format("Prevent System Going Idle Until Timestamp ({})", utcTimestampLabel)
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     settings := methodRegistry[methodName]["Settings"]
 
@@ -118,58 +118,76 @@ SetDirectoryTimestamp(directoryPath, utcTimestamp, timeType) {
         RegisterMethod("directoryPath As String [Constraint: Directory], utcTimestamp As String [Constraint: ISO Date Time], timeType As String [Whitelist: " . timeTypeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath, utcTimestamp, timeType], "Set Directory Timestamp")
-    operationTrace := LogOperationBegan(operationTrace)
+    operationTrace := LogOperationStart(operationTrace)
 
-    utcTimestamp := SubStr(utcTimestamp, 1, 19)
+    static kernel32ModuleHandle        := DllCall("Kernel32\GetModuleHandleW", "Str", "kernel32.dll", "Ptr")
+    static systemTimeToFileTimePointer := DllCall("Kernel32\GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "SystemTimeToFileTime", "Ptr")
+    static createFileWPointer          := DllCall("Kernel32\GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "CreateFileW", "Ptr")
+    static getFileTimePointer          := DllCall("Kernel32\GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "GetFileTime", "Ptr")
+    static setFileTimePointer          := DllCall("Kernel32\GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "SetFileTime", "Ptr")
+    static closeHandlePointer          := DllCall("Kernel32\GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "CloseHandle", "Ptr")
+    static utcSystemTimeBuffer         := Buffer(16, 0)
+    static utcSystemTimeBufferPointer  := utcSystemTimeBuffer.Ptr
+    static utcFileTimeBuffer           := Buffer(8, 0)
+    static utcFileTimeBufferPointer    := utcFileTimeBuffer.Ptr
 
-    currentDirectoryTimestamp := GetDirectoryTimeAsTimestamp(directoryPath, timeType)
-    if currentDirectoryTimestamp = utcTimestamp {
+    NumPut(
+        "UShort", SubStr(utcTimestamp, 1, 4),   ; Year
+        "UShort", SubStr(utcTimestamp, 6, 2),   ; Month
+        "UShort", 0,
+        "UShort", SubStr(utcTimestamp, 9, 2),   ; Day
+        "UShort", SubStr(utcTimestamp, 12, 2),  ; Hour
+        "UShort", SubStr(utcTimestamp, 15, 2),  ; Minute
+        "UShort", SubStr(utcTimestamp, 18, 2),  ; Second
+        "UShort", 0,
+        utcSystemTimeBufferPointer
+    )
+
+    if !DllCall(systemTimeToFileTimePointer, "Ptr", utcSystemTimeBufferPointer, "Ptr", utcFileTimeBufferPointer, "Int") {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert system time to file time format. [Kernel32\SystemTimeToFileTime, System Error Code: " . A_LastError . "]")
+    }
+
+    if StrLen(directoryPath) > 3 {
+        directoryPath := RTrim(directoryPath, "\")
+    }
+
+    directoryHandle := DllCall(createFileWPointer, "Str", directoryPath, "UInt", 0x180, "UInt", 0x7, "Ptr", 0, "UInt", 3, "UInt", 0x02000080, "Ptr", 0, "Ptr")
+    if directoryHandle = -1 {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to open directory. [Kernel32\CreateFileW, System Error Code: " . A_LastError . "]")
+    }
+
+    existingFileTime    := 0
+    getTimeSucceeded    := 0
+    accessTimePointer   := 0
+    creationTimePointer := 0
+    modifiedTimePointer := 0
+
+    switch timeType {
+        case "Accessed":
+            getTimeSucceeded  := DllCall(getFileTimePointer, "Ptr", directoryHandle, "Ptr", 0, "Int64*", &existingFileTime, "Ptr", 0, "Int")
+            accessTimePointer := utcFileTimeBufferPointer
+        case "Created":
+            getTimeSucceeded    := DllCall(getFileTimePointer, "Ptr", directoryHandle, "Int64*", &existingFileTime, "Ptr", 0, "Ptr", 0, "Int")
+            creationTimePointer := utcFileTimeBufferPointer
+        case "Modified":
+            getTimeSucceeded    := DllCall(getFileTimePointer, "Ptr", directoryHandle, "Ptr", 0, "Ptr", 0, "Int64*", &existingFileTime, "Int")
+            modifiedTimePointer := utcFileTimeBufferPointer
+    }
+
+    if getTimeSucceeded && (existingFileTime // 10000000) = (NumGet(utcFileTimeBufferPointer, "Int64") // 10000000) {
+        DllCall(closeHandlePointer, "Ptr", directoryHandle)
+
         LogOperationSkipped(operationTrace)
         return
     }
 
-    utcTimestamp  := RegExReplace(utcTimestamp, "\D")
-    directoryPath := RTrim(directoryPath, "\")
+    setTimeSucceeded := DllCall(setFileTimePointer, "Ptr", directoryHandle, "Ptr", creationTimePointer, "Ptr", accessTimePointer, "Ptr", modifiedTimePointer, "Int")
+    lastError        := A_LastError
+    DllCall(closeHandlePointer, "Ptr", directoryHandle)
 
-    utcSystemTimeBuffer := Buffer(16, 0)
-    NumPut("UShort", SubStr(utcTimestamp, 1, 4), utcSystemTimeBuffer, 0)
-    NumPut("UShort", SubStr(utcTimestamp, 5, 2), utcSystemTimeBuffer, 2)
-    NumPut("UShort", 0,                          utcSystemTimeBuffer, 4)
-    NumPut("UShort", SubStr(utcTimestamp, 7, 2), utcSystemTimeBuffer, 6)
-    NumPut("UShort", SubStr(utcTimestamp, 9, 2), utcSystemTimeBuffer, 8)
-    NumPut("UShort", SubStr(utcTimestamp, 11, 2), utcSystemTimeBuffer, 10)
-    NumPut("UShort", SubStr(utcTimestamp, 13, 2), utcSystemTimeBuffer, 12)
-    NumPut("UShort", 0,                           utcSystemTimeBuffer, 14)
-
-    utcFileTimeBuffer := Buffer(8, 0)
-    if !DllCall("Kernel32\SystemTimeToFileTime", "Ptr", utcSystemTimeBuffer, "Ptr", utcFileTimeBuffer, "Int") {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert system time to file time format. [Kernel32\SystemTimeToFileTime" . ", System Error Code: " . A_LastError . "]")
+    if !setTimeSucceeded {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to set directory timestamp. [Kernel32\SetFileTime, System Error Code: " . lastError . "]")
     }
-
-    accessMode := 0x100
-    shareMode  := 0x7
-    flags      := 0x80 | 0x02000000
-
-    directoryHandle := DllCall("Kernel32\CreateFileW", "WStr", directoryPath, "UInt", accessMode, "UInt", shareMode, "Ptr", 0, "UInt", 3, "UInt", flags, "Ptr", 0, "Ptr")
-    if directoryHandle = -1 {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to open directory. [Kernel32\CreateFileW" . ", System Error Code: " . A_LastError . "]")
-    }
-
-    accessTimePointer   := 0
-    creationTimePointer := 0
-    modifiedTimePointer := 0
-    switch timeType {
-        case "Accessed": accessTimePointer   := utcFileTimeBuffer.Ptr
-        case "Created":  creationTimePointer := utcFileTimeBuffer.Ptr
-        case "Modified": modifiedTimePointer := utcFileTimeBuffer.Ptr
-    }
-
-    dateAndTimeSetToDirectorySuccessfully := DllCall("Kernel32\SetFileTime", "Ptr", directoryHandle, "Ptr", creationTimePointer, "Ptr", accessTimePointer, "Ptr", modifiedTimePointer, "Int")
-    if !dateAndTimeSetToDirectorySuccessfully {
-        LogOperationFailed(operationTrace, A_LineNumber, "SetFileTime failed")
-    }
-
-    DllCall("Kernel32\CloseHandle", "Ptr", directoryHandle)
 
     LogOperationCompleted(operationTrace)
 }
@@ -190,60 +208,72 @@ SetFileTimestamp(filePath, utcTimestamp, timeType) {
         RegisterMethod("filePath As String [Constraint: Path], utcTimestamp As String [Constraint: ISO Date Time], timeType As String [Whitelist: " . timeTypeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, utcTimestamp, timeType], "Set File Timestamp")
-    operationTrace := LogOperationBegan(operationTrace)
+    operationTrace := LogOperationStart(operationTrace)
 
-    utcTimestamp := SubStr(utcTimestamp, 1, 19)
+    static kernel32ModuleHandle        := DllCall("Kernel32\GetModuleHandleW", "Str", "kernel32.dll", "Ptr")
+    static systemTimeToFileTimePointer := DllCall("Kernel32\GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "SystemTimeToFileTime", "Ptr")
+    static createFileWPointer          := DllCall("Kernel32\GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "CreateFileW", "Ptr")
+    static getFileTimePointer          := DllCall("Kernel32\GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "GetFileTime", "Ptr")
+    static setFileTimePointer          := DllCall("Kernel32\GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "SetFileTime", "Ptr")
+    static closeHandlePointer          := DllCall("Kernel32\GetProcAddress", "Ptr", kernel32ModuleHandle, "AStr", "CloseHandle", "Ptr")
+    static utcSystemTimeBuffer         := Buffer(16, 0)
+    static utcSystemTimeBufferPointer  := utcSystemTimeBuffer.Ptr
+    static utcFileTimeBuffer           := Buffer(8, 0)
+    static utcFileTimeBufferPointer    := utcFileTimeBuffer.Ptr
 
-    currentFileTimestamp := GetFileTimeAsTimestamp(filePath, timeType)
-    if currentFileTimestamp = utcTimestamp {
-        LogOperationSkipped(operationTrace)
-        return
+    NumPut(
+        "UShort", SubStr(utcTimestamp, 1, 4),   ; Year
+        "UShort", SubStr(utcTimestamp, 6, 2),   ; Month
+        "UShort", 0,
+        "UShort", SubStr(utcTimestamp, 9, 2),   ; Day
+        "UShort", SubStr(utcTimestamp, 12, 2),  ; Hour
+        "UShort", SubStr(utcTimestamp, 15, 2),  ; Minute
+        "UShort", SubStr(utcTimestamp, 18, 2),  ; Second
+        "UShort", 0,
+        utcSystemTimeBufferPointer
+    )
+
+    if !DllCall(systemTimeToFileTimePointer, "Ptr", utcSystemTimeBufferPointer, "Ptr", utcFileTimeBufferPointer, "Int") {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert system time to file time format. [Kernel32\SystemTimeToFileTime, System Error Code: " . A_LastError . "]")
     }
 
-    utcTimestamp := RegExReplace(utcTimestamp, "\D")
-
-    utcSystemTimeBuffer := Buffer(16, 0)
-    NumPut("UShort", SubStr(utcTimestamp, 1, 4), utcSystemTimeBuffer, 0)
-    NumPut("UShort", SubStr(utcTimestamp, 5, 2), utcSystemTimeBuffer, 2)
-    NumPut("UShort", 0,                          utcSystemTimeBuffer, 4)
-    NumPut("UShort", SubStr(utcTimestamp, 7, 2), utcSystemTimeBuffer, 6)
-    NumPut("UShort", SubStr(utcTimestamp, 9, 2), utcSystemTimeBuffer, 8)
-    NumPut("UShort", SubStr(utcTimestamp, 11, 2), utcSystemTimeBuffer, 10)
-    NumPut("UShort", SubStr(utcTimestamp, 13, 2), utcSystemTimeBuffer, 12)
-    NumPut("UShort", 0,                           utcSystemTimeBuffer, 14)
-
-    utcFileTimeBuffer := Buffer(8, 0)
-
-    convertedSystemTimeToFileTimeSuccessfully := DllCall("Kernel32\SystemTimeToFileTime", "Ptr", utcSystemTimeBuffer, "Ptr", utcFileTimeBuffer, "Int")
-    if !convertedSystemTimeToFileTimeSuccessfully {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert system time to file time format. [Kernel32\SystemTimeToFileTime" . ", System Error Code: " . A_LastError . "]")
-    }
-
-    accessMode := 0x100
-    shareMode  := 0x7
-    flags      := 0x80 | 0x02000000
-
-    fileHandle := DllCall("Kernel32\CreateFileW", "WStr", filePath, "UInt", accessMode, "UInt", shareMode, "Ptr", 0, "UInt", 3, "UInt", flags, "Ptr", 0, "Ptr")
+    fileHandle := DllCall(createFileWPointer, "Str", filePath, "UInt", 0x180, "UInt", 0x7, "Ptr", 0, "UInt", 3, "UInt", 0x80, "Ptr", 0, "Ptr")
     if fileHandle = -1 {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to open file. [Kernel32\CreateFileW" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to open file. [Kernel32\CreateFileW, System Error Code: " . A_LastError . "]")
     }
 
+    existingFileTime    := 0
+    getTimeSucceeded    := 0
     accessTimePointer   := 0
     creationTimePointer := 0
     modifiedTimePointer := 0
 
     switch timeType {
-        case "Accessed": accessTimePointer   := utcFileTimeBuffer.Ptr
-        case "Created":  creationTimePointer := utcFileTimeBuffer.Ptr
-        case "Modified": modifiedTimePointer := utcFileTimeBuffer.Ptr
+        case "Accessed":
+            getTimeSucceeded  := DllCall(getFileTimePointer, "Ptr", fileHandle, "Ptr", 0, "Int64*", &existingFileTime, "Ptr", 0, "Int")
+            accessTimePointer := utcFileTimeBufferPointer
+        case "Created":
+            getTimeSucceeded    := DllCall(getFileTimePointer, "Ptr", fileHandle, "Int64*", &existingFileTime, "Ptr", 0, "Ptr", 0, "Int")
+            creationTimePointer := utcFileTimeBufferPointer
+        case "Modified":
+            getTimeSucceeded    := DllCall(getFileTimePointer, "Ptr", fileHandle, "Ptr", 0, "Ptr", 0, "Int64*", &existingFileTime, "Int")
+            modifiedTimePointer := utcFileTimeBufferPointer
     }
 
-    dateAndTimeSetToFileSuccessfully := DllCall("Kernel32\SetFileTime", "Ptr", fileHandle, "Ptr", creationTimePointer, "Ptr", accessTimePointer, "Ptr", modifiedTimePointer, "Int")
-    if !dateAndTimeSetToFileSuccessfully {
-        LogOperationFailed(operationTrace, A_LineNumber, "SetFileTime failed")
+    if getTimeSucceeded && (existingFileTime // 10000000) = (NumGet(utcFileTimeBufferPointer, "Int64") // 10000000) {
+        DllCall(closeHandlePointer, "Ptr", fileHandle)
+
+        LogOperationSkipped(operationTrace)
+        return
     }
 
-    DllCall("Kernel32\CloseHandle", "Ptr", fileHandle)
+    setTimeSucceeded := DllCall(setFileTimePointer, "Ptr", fileHandle, "Ptr", creationTimePointer, "Ptr", accessTimePointer, "Ptr", modifiedTimePointer, "Int")
+    lastError        := A_LastError
+    DllCall(closeHandlePointer, "Ptr", fileHandle)
+
+    if !setTimeSucceeded {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to set file timestamp. [Kernel32\SetFileTime, System Error Code: " . lastError . "]")
+    }
 
     LogOperationCompleted(operationTrace)
 }
@@ -269,7 +299,7 @@ WaitUntilFileIsModifiedToday(filePath) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath], "Wait Until File is Modified Today")
     overlayValue   := "Wait Until File is Modified Today: " . filePath
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     settings := methodRegistry[methodName]["Settings"]
 
@@ -352,13 +382,15 @@ WaitUntilFileIsModifiedToday(filePath) {
 ; **************************** ;
 
 TelemetryTimestamp(telemetrySamplingWindowInMilliseconds) {
+    DllCall("QueryPerformanceCounter", "Int64*", &qpcEarliestValue := 0)
+    DllCall("QueryPerformanceFrequency", "Int64*", &queryPerformanceCounterFrequency := 0, "Int")
     timingBuffer     := Buffer(24, 0)
     systemTimeBuffer := Buffer(16, 0)
     qpcPrePointer    := timingBuffer.Ptr
     fileTimePointer  := timingBuffer.Ptr + 8
     qpcPostPointer   := timingBuffer.Ptr + 16
-    qpcDurationTicks := (system["Environment"]["QPC Frequency"] * telemetrySamplingWindowInMilliseconds // 1000)
     pairedReadings   := []
+    qpcDurationTicks := (queryPerformanceCounterFrequency * telemetrySamplingWindowInMilliseconds // 1000)
 
     currentThreadHandle              := DllCall("GetCurrentThread", "Ptr")
     originalAutoHotkeyThreadPriority := DllCall("GetThreadPriority", "Ptr", currentThreadHandle, "Int")
@@ -367,7 +399,6 @@ TelemetryTimestamp(telemetrySamplingWindowInMilliseconds) {
         DllCall("SetThreadPriority", "Ptr", currentThreadHandle, "Int", 2) ; Change to Highest.
     }
 
-    DllCall("QueryPerformanceCounter", "Int64*", &qpcEarliestValue := 0)
     qpcLoopIterationValue := qpcEarliestValue
     qpcLoopStopValue      := qpcLoopIterationValue + qpcDurationTicks
     while qpcLoopIterationValue < qpcLoopStopValue {
@@ -572,18 +603,15 @@ ConvertFileTimeToUtcTimestamp(fileTime, precision) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [fileTime, precision])
 
-    static fileTimeBuffer := Buffer(8, 0)
-    static systemTimeBuffer := Buffer(16, 0)
-
-    NumPut("Int64", fileTime, fileTimeBuffer)
+    static systemTimeBuffer := Buffer(16)
 
     if fileTime > 2650467743999999990 {
         LogOperationFailed(operationTrace, A_LineNumber, "File time exceeds the maximum supported date of 9999-12-31 23:59:59.999999.")
     }
 
-    convertedSuccessfully := DllCall("Kernel32\FileTimeToSystemTime", "Ptr", fileTimeBuffer.Ptr, "Ptr", systemTimeBuffer.Ptr, "Int")
+    convertedSuccessfully := DllCall("Kernel32\FileTimeToSystemTime", "Int64*", fileTime, "Ptr", systemTimeBuffer.Ptr, "Int")
     if !convertedSuccessfully {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert a file time to system time format. [Kernel32\FileTimeToSystemTime" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert a file time to system time format. [Kernel32\FileTimeToSystemTime, System Error Code: " . A_LastError . "]")
     }
 
     year   := NumGet(systemTimeBuffer, 0,  "UShort")
@@ -593,19 +621,15 @@ ConvertFileTimeToUtcTimestamp(fileTime, precision) {
     minute := NumGet(systemTimeBuffer, 10, "UShort")
     second := NumGet(systemTimeBuffer, 12, "UShort")
 
-    subsecondTicks := unset
-    if precision != "Seconds" {
-        subsecondTicks := fileTime - (fileTime // 10000000) * 10000000
-    }
-
+    utcTimestamp := ""
     switch precision {
         case "Seconds":
             utcTimestamp := Format("{:04d}-{:02d}-{:02d} {:02d}:{:02d}:{:02d}", year, month, day, hour, minute, second)
         case "Milliseconds":
-            milliseconds := subsecondTicks // 10000
+            milliseconds := NumGet(systemTimeBuffer, 14, "UShort")
             utcTimestamp := Format("{:04d}-{:02d}-{:02d} {:02d}:{:02d}:{:02d}.{:03d}", year, month, day, hour, minute, second, milliseconds)
         case "Microseconds":
-            microseconds := subsecondTicks // 10
+            microseconds := Mod(fileTime, 10000000) // 10
             utcTimestamp := Format("{:04d}-{:02d}-{:02d} {:02d}:{:02d}:{:02d}.{:06d}", year, month, day, hour, minute, second, microseconds)
     }
 
@@ -628,24 +652,20 @@ ConvertIntegerToUtcTimestamp(integerValue) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [integerValue])
 
-    integerValueText       := integerValue . ""
-    integerValueTextLength := StrLen(integerValueText)
+    integerValueText := integerValue . ""
 
-    year        := SubStr(integerValueText,  1, 4)
-    month       := SubStr(integerValueText,  5, 2)
-    day         := SubStr(integerValueText,  7, 2)
-    hour        := SubStr(integerValueText,  9, 2)
-    minute      := SubStr(integerValueText, 11, 2)
-    second      := SubStr(integerValueText, 13, 2)
+    year   := SubStr(integerValueText,  1, 4)
+    month  := SubStr(integerValueText,  5, 2)
+    day    := SubStr(integerValueText,  7, 2)
+    hour   := SubStr(integerValueText,  9, 2)
+    minute := SubStr(integerValueText, 11, 2)
+    second := SubStr(integerValueText, 13, 2)
 
-    utcTimestamp := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, month, day, hour, minute, second)
-    if integerValueTextLength = 17 {
-        utcTimestamp .= "." . SubStr(integerValueText, 15)
-    }
-
-    validation := ValidateDataUsingConstraint(utcTimestamp, "String", "ISO Date Time")
-    if validation != "" {
-        LogOperationFailed(operationTrace, A_LineNumber, "Integer UTC Timestamp converted to " . validation)
+    if integerValue >= 16010101000000000 {
+        milliseconds := SubStr(integerValueText, 15, 3)
+        utcTimestamp := year . "-" . month . "-" . day . " " . hour . ":" . minute . ":" . second . "." . milliseconds
+    } else {
+        utcTimestamp := year . "-" . month . "-" . day . " " . hour . ":" . minute . ":" . second
     }
 
     return utcTimestamp
@@ -668,35 +688,16 @@ ConvertLocalTimestampToUtcTimestampUsingTimeZoneKey(localTimestamp, timeZoneKeyN
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [localTimestamp, timeZoneKeyName])
 
     localTimestampLength := StrLen(localTimestamp)
-    if localTimestampLength = 26 {
-        localTimestamp := SubStr(localTimestamp, 1, -3)
-    }
-
-    localTimestamp       := RegExReplace(localTimestamp, "\D")
-    localTimestampLength := StrLen(localTimestamp)
 
     year   := SubStr(localTimestamp,  1, 4) + 0
-    month  := SubStr(localTimestamp,  5, 2) + 0
-    day    := SubStr(localTimestamp,  7, 2) + 0
-    hour   := SubStr(localTimestamp,  9, 2) + 0
-    minute := SubStr(localTimestamp, 11, 2) + 0
-    second := SubStr(localTimestamp, 13, 2) + 0
+    month  := SubStr(localTimestamp,  6, 2) + 0
+    day    := SubStr(localTimestamp,  9, 2) + 0
+    hour   := SubStr(localTimestamp, 12, 2) + 0
+    minute := SubStr(localTimestamp, 15, 2) + 0
+    second := SubStr(localTimestamp, 18, 2) + 0
 
-    milliseconds := unset
-    if localTimestampLength = 17 {
-        milliseconds := SubStr(localTimestamp, 15) + 0
-    } else {
-        milliseconds := 0
-    }
-
-    localSystemTimeBuffer := Buffer(16, 0)
-    NumPut("UShort", year, localSystemTimeBuffer, 0)
-    NumPut("UShort", month, localSystemTimeBuffer, 2)
-    NumPut("UShort", day, localSystemTimeBuffer, 6)
-    NumPut("UShort", hour, localSystemTimeBuffer, 8)
-    NumPut("UShort", minute, localSystemTimeBuffer, 10)
-    NumPut("UShort", second, localSystemTimeBuffer, 12)
-    NumPut("UShort", milliseconds, localSystemTimeBuffer, 14)
+    static localSystemTimeBuffer := Buffer(16, 0)
+    NumPut("UShort", year, "UShort", month, "UShort", 0, "UShort", day, "UShort", hour, "UShort", minute, "UShort", second, "UShort", 0, localSystemTimeBuffer)
 
     static DYNAMIC_TIME_ZONE_INFORMATION_SIZE    := 432
     static DYNAMIC_DAYLIGHT_TIME_DISABLED_OFFSET := 428
@@ -711,32 +712,29 @@ ConvertLocalTimestampToUtcTimestampUsingTimeZoneKey(localTimestamp, timeZoneKeyN
     }
     dynamicTimeZoneInformationBuffer := timezoneCache[timeZoneKeyName]
 
-    static utcSystemTimeBuffer := Buffer(16, 0)
+    static utcSystemTimeBuffer := Buffer(16)
 
     convertedLocalTimeToUtcSuccessfully := DllCall("Kernel32\TzSpecificLocalTimeToSystemTimeEx", "Ptr", dynamicTimeZoneInformationBuffer.Ptr, "Ptr", localSystemTimeBuffer.Ptr, "Ptr", utcSystemTimeBuffer.Ptr, "Int")
     if !convertedLocalTimeToUtcSuccessfully {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert local timestamp to UTC. [Kernel32\TzSpecificLocalTimeToSystemTimeEx, Error: " A_LastError "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert local timestamp to UTC. [Kernel32\TzSpecificLocalTimeToSystemTimeEx, System Error Code: " A_LastError "]")
     }
 
-    year         := NumGet(utcSystemTimeBuffer, 0,  "UShort")
-    month        := NumGet(utcSystemTimeBuffer, 2,  "UShort")
-    day          := NumGet(utcSystemTimeBuffer, 6,  "UShort")
-    hour         := NumGet(utcSystemTimeBuffer, 8,  "UShort")
-    minute       := NumGet(utcSystemTimeBuffer, 10, "UShort")
-    second       := NumGet(utcSystemTimeBuffer, 12, "UShort")
-    milliseconds := NumGet(utcSystemTimeBuffer, 14, "UShort")
+    year   := NumGet(utcSystemTimeBuffer, 0,  "UShort")
+    month  := NumGet(utcSystemTimeBuffer, 2,  "UShort")
+    day    := NumGet(utcSystemTimeBuffer, 6,  "UShort")
+    hour   := NumGet(utcSystemTimeBuffer, 8,  "UShort")
+    minute := NumGet(utcSystemTimeBuffer, 10, "UShort")
+    second := NumGet(utcSystemTimeBuffer, 12, "UShort")
 
-    utcTimestamp := unset
-    if localTimestampLength = 17 {
-        utcTimestamp := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}", year, month, day, hour, minute, second, milliseconds)
-    } else {
-        utcTimestamp := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, month, day, hour, minute, second)
+    utcTimestamp := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, month, day, hour, minute, second)
+    if localTimestampLength > 19 {
+        utcTimestamp .= SubStr(localTimestamp, 20)
     }
 
     return utcTimestamp
 }
 
-ConvertUnixTimeToUtcTimestamp(unixSeconds) {
+ConvertUnixTimeToUtcTimestampOld(unixSeconds) {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
@@ -779,6 +777,42 @@ ConvertUnixTimeToUtcTimestamp(unixSeconds) {
     return utcTimestamp
 }
 
+ConvertUnixTimeToUtcTimestamp(unixSeconds) {
+    static timingBuffer     := Buffer(24, 0)
+    static qpcPrePointer    := timingBuffer.Ptr
+    static timestampPointer := timingBuffer.Ptr + 8
+    static qpcPostPointer   := timingBuffer.Ptr + 16
+
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
+
+    static methodName := A_ThisFunc
+    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        RegisterMethod("unixSeconds As Integer [Constraint: Unix Seconds]", methodName, A_LineFile, A_LineNumber + 2, Map())
+    }
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [unixSeconds])
+
+    fileTimeTicks := (unixSeconds + 11644473600) * 10000000
+
+    static systemTimeBuffer := Buffer(16)
+    convertedSuccessfully := DllCall("Kernel32\FileTimeToSystemTime", "UInt64*", fileTimeTicks, "Ptr", systemTimeBuffer.Ptr, "Int")
+    if !convertedSuccessfully {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert a file time to system time format. [Kernel32\FileTimeToSystemTime, System Error Code: " . A_LastError . "]")
+    }
+
+    year   := NumGet(systemTimeBuffer,  0, "UShort")
+    month  := NumGet(systemTimeBuffer,  2, "UShort")
+    day    := NumGet(systemTimeBuffer,  6, "UShort")
+    hour   := NumGet(systemTimeBuffer,  8, "UShort")
+    minute := NumGet(systemTimeBuffer, 10, "UShort")
+    second := NumGet(systemTimeBuffer, 12, "UShort")
+
+    utcTimestamp := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, month, day, hour, minute, second)
+
+    return utcTimestamp
+}
+
 ConvertUtcTimestampToInteger(utcTimestamp) {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
@@ -805,7 +839,7 @@ ConvertUtcTimestampToInteger(utcTimestamp) {
     return utcTimestampInteger
 }
 
-ConvertUtcTimestampToLocalTimestampUsingTimeZoneKey(utcTimestamp, timeZoneKeyName) {
+ConvertUtcTimestampToLocalTimestampUsingTimeZoneKeyOld(utcTimestamp, timeZoneKeyName) {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
@@ -872,7 +906,7 @@ ConvertUtcTimestampToLocalTimestampUsingTimeZoneKey(utcTimestamp, timeZoneKeyNam
 
     convertedUtcToLocalSuccessfully := DllCall("Kernel32\SystemTimeToTzSpecificLocalTimeEx", "Ptr", dynamicTimeZoneInformationBuffer.Ptr, "Ptr", utcSystemTimeBuffer.Ptr, "Ptr", localSystemTimeBuffer.Ptr, "Int")
     if !convertedUtcToLocalSuccessfully {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert UTC timestamp to local timestamp. [Kernel32\SystemTimeToTzSpecificLocalTimeEx, Error: " A_LastError "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert UTC timestamp to local timestamp. [Kernel32\SystemTimeToTzSpecificLocalTimeEx, System Error Code: " A_LastError "]")
     }
 
     year         := NumGet(localSystemTimeBuffer, 0,  "UShort")
@@ -888,6 +922,69 @@ ConvertUtcTimestampToLocalTimestampUsingTimeZoneKey(utcTimestamp, timeZoneKeyNam
         localTimestamp := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}", year, month, day, hour, minute, second, milliseconds)
     } else {
         localTimestamp := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, month, day, hour, minute, second)
+    }
+
+    return localTimestamp
+}
+
+ConvertUtcTimestampToLocalTimestampUsingTimeZoneKey(utcTimestamp, timeZoneKeyName) {
+    static timingBuffer     := Buffer(24, 0)
+    static qpcPrePointer    := timingBuffer.Ptr
+    static timestampPointer := timingBuffer.Ptr + 8
+    static qpcPostPointer   := timingBuffer.Ptr + 16
+
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
+
+    static methodName := A_ThisFunc
+    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        RegisterMethod("utcTimestamp As String [Constraint: ISO Date Time], timeZoneKeyName As String", methodName, A_LineFile, A_LineNumber + 2, Map())
+    }
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [utcTimestamp, timeZoneKeyName])
+
+    utcTimestampLength := StrLen(utcTimestamp)
+
+    year   := SubStr(utcTimestamp,  1, 4) + 0
+    month  := SubStr(utcTimestamp,  6, 2) + 0
+    day    := SubStr(utcTimestamp,  9, 2) + 0
+    hour   := SubStr(utcTimestamp, 12, 2) + 0
+    minute := SubStr(utcTimestamp, 15, 2) + 0
+    second := SubStr(utcTimestamp, 18, 2) + 0
+
+    static utcSystemTimeBuffer := Buffer(16, 0)
+    NumPut("UShort", year, "UShort", month, "UShort", 0, "UShort", day, "UShort", hour, "UShort", minute, "UShort", second, "UShort", 0, utcSystemTimeBuffer)
+
+    static DYNAMIC_TIME_ZONE_INFORMATION_SIZE    := 432
+    static DYNAMIC_DAYLIGHT_TIME_DISABLED_OFFSET := 428
+    static TIME_ZONE_KEY_NAME_OFFSET             := 172
+
+    static timezoneCache := Map()
+    if !timezoneCache.Has(timeZoneKeyName) {
+        preparedBuffer := Buffer(DYNAMIC_TIME_ZONE_INFORMATION_SIZE, 0)
+        StrPut(timeZoneKeyName, preparedBuffer.Ptr + TIME_ZONE_KEY_NAME_OFFSET, 128, "UTF-16")
+        NumPut("UChar", 0, preparedBuffer, DYNAMIC_DAYLIGHT_TIME_DISABLED_OFFSET)
+        timezoneCache[timeZoneKeyName] := preparedBuffer
+    }
+    dynamicTimeZoneInformationBuffer := timezoneCache[timeZoneKeyName]
+
+    static localSystemTimeBuffer := Buffer(16)
+
+    convertedUtcToLocalSuccessfully := DllCall("Kernel32\SystemTimeToTzSpecificLocalTimeEx", "Ptr", dynamicTimeZoneInformationBuffer.Ptr, "Ptr", utcSystemTimeBuffer.Ptr, "Ptr", localSystemTimeBuffer.Ptr, "Int")
+    if !convertedUtcToLocalSuccessfully {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert UTC timestamp to local timestamp. [Kernel32\SystemTimeToTzSpecificLocalTimeEx, System Error Code: " A_LastError "]")
+    }
+
+    year   := NumGet(localSystemTimeBuffer, 0,  "UShort")
+    month  := NumGet(localSystemTimeBuffer, 2,  "UShort")
+    day    := NumGet(localSystemTimeBuffer, 6,  "UShort")
+    hour   := NumGet(localSystemTimeBuffer, 8,  "UShort")
+    minute := NumGet(localSystemTimeBuffer, 10, "UShort")
+    second := NumGet(localSystemTimeBuffer, 12, "UShort")
+
+    localTimestamp := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, month, day, hour, minute, second)
+    if utcTimestampLength > 19 {
+        localTimestamp .= SubStr(utcTimestamp, 20)
     }
 
     return localTimestamp
@@ -910,67 +1007,21 @@ ExtractTrailingDateAsIso(inputValue, dateOrder) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [inputValue, dateOrder])
 
-    isoDate         := ""
-    lastMatch       := unset
+    static separatedDatePatterns := Map(
+        "Day-Month-Year", "s).*(?<!\d)(?<Day>0[1-9]|[12]\d|3[01])(?<Separator>[-./ ])(?<Month>0[1-9]|1[0-2])\k<Separator>(?<Year>(?:19|20)\d{2})",
+        "Month-Day-Year", "s).*(?<!\d)(?<Month>0[1-9]|1[0-2])(?<Separator>[-./ ])(?<Day>0[1-9]|[12]\d|3[01])\k<Separator>(?<Year>(?:19|20)\d{2})",
+        "Year-Month-Day", "s).*(?<!\d)(?<Year>(?:19|20)\d{2})(?<Separator>[-./ ])(?<Month>0[1-9]|1[0-2])\k<Separator>(?<Day>0[1-9]|[12]\d|3[01])"
+    )
+    static compactDatePatterns := Map(
+        "Day-Month-Year", "s).*(?<!\d)(?<Day>0[1-9]|[12]\d|3[01])(?<Month>0[1-9]|1[0-2])(?<Year>(?:19|20)\d{2})",
+        "Month-Day-Year", "s).*(?<!\d)(?<Month>0[1-9]|1[0-2])(?<Day>0[1-9]|[12]\d|3[01])(?<Year>(?:19|20)\d{2})",
+        "Year-Month-Day", "s).*(?<!\d)(?<Year>(?:19|20)\d{2})(?<Month>0[1-9]|1[0-2])(?<Day>0[1-9]|[12]\d|3[01])"
+    )
 
-    currentPosition := 1
-    pattern         := unset
+    isoDate := ""
 
-    switch dateOrder {
-        case "Day-Month-Year":
-            pattern := "(?<!\d)(0[1-9]|[12]\d|3[01])([-./ ])(0[1-9]|1[0-2])\2((?:19|20)\d{2})"
-        case "Month-Day-Year":
-            pattern := "(?<!\d)(0[1-9]|1[0-2])([-./ ])(0[1-9]|[12]\d|3[01])\2((?:19|20)\d{2})"
-        case "Year-Month-Day":
-            pattern := "(?<!\d)((?:19|20)\d{2})([-./ ])(0[1-9]|1[0-2])\2(0[1-9]|[12]\d|3[01])"
-    }
-
-    while currentPosition := RegExMatch(inputValue, pattern, &matchObject, currentPosition) {
-        lastMatch := Map()
-        for index, value in matchObject {
-            lastMatch[index] := value
-        }
-        currentPosition += StrLen(matchObject[0])
-    }
-
-    if IsSet(lastMatch) {
-        switch dateOrder {
-            case "Day-Month-Year":
-                isoDate := lastMatch[4] . "-" . lastMatch[3] . "-" . lastMatch[1]
-            case "Month-Day-Year":
-                isoDate := lastMatch[4] . "-" . lastMatch[1] . "-" . lastMatch[3]
-            case "Year-Month-Day":
-                isoDate := lastMatch[1] . "-" . lastMatch[3] . "-" . lastMatch[4]
-        }
-    } else {
-        switch dateOrder {
-            case "Day-Month-Year":
-                pattern := "(?<!\d)(0[1-9]|[12]\d|3[01])(0[1-9]|1[0-2])((?:19|20)\d{2})"
-            case "Month-Day-Year":
-                pattern := "(?<!\d)(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])((?:19|20)\d{2})"
-            case "Year-Month-Day":
-                pattern := "(?<!\d)((?:19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])"
-        }
-
-        currentPosition := 1
-        while currentPosition := RegExMatch(inputValue, pattern, &matchObject, currentPosition) {
-            lastMatch := Map()
-            for index, value in matchObject {
-                lastMatch[index] := value
-            }
-            currentPosition += StrLen(matchObject[0])
-        }
-
-        if IsSet(lastMatch) {
-            switch dateOrder {
-                case "Day-Month-Year":
-                    isoDate := lastMatch[3] . "-" . lastMatch[2] . "-" . lastMatch[1]
-                case "Month-Day-Year":
-                    isoDate := lastMatch[3] . "-" . lastMatch[1] . "-" . lastMatch[2]
-                case "Year-Month-Day":
-                    isoDate := lastMatch[1] . "-" . lastMatch[2] . "-" . lastMatch[3]
-            }
-        }
+    if RegExMatch(inputValue, separatedDatePatterns[dateOrder], &matchObject) || RegExMatch(inputValue, compactDatePatterns[dateOrder], &matchObject) {
+        isoDate := matchObject["Year"] . "-" . matchObject["Month"] . "-" . matchObject["Day"]
     }
 
     extractionResults := Map(
@@ -993,7 +1044,7 @@ ExtractTrailingDateAsIso(inputValue, dateOrder) {
     return extractionResults
 }
 
-GetDirectoryTimeAsTimestamp(directoryPath, timeType) {
+GetDirectoryTimeAsTimestamp(directoryPath, timeType := "") {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
@@ -1006,40 +1057,46 @@ GetDirectoryTimeAsTimestamp(directoryPath, timeType) {
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         timeTypeWhitelist := Format('"{1}", "{2}", "{3}"', "Accessed", "Created", "Modified")
-        RegisterMethod("directoryPath As String [Constraint: Directory], timeType As String [Whitelist: " . timeTypeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("directoryPath As String [Constraint: Directory], timeType As String [Optional] [Whitelist: " . timeTypeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath, timeType])
 
-    directoryPath := RTrim(directoryPath, "\")
+    static fileAttributeDataBuffer := Buffer(36)
+    static systemTimeBuffer        := Buffer(16)
+    static getFileExInfoStandard   := 0
+    static timeTypeOffsetMap       := Map("Created", 4, "Accessed", 12, "Modified", 20)
 
-    offset := unset
-    switch timeType {
-        case "Accessed": offset := 8
-        case "Created":  offset := 0
-        case "Modified": offset := 16
+    retrievedDirectoryAttributesSuccessfully := DllCall("Kernel32\GetFileAttributesExW", "WStr", directoryPath, "Int", getFileExInfoStandard, "Ptr", fileAttributeDataBuffer.Ptr, "Int")
+    if !retrievedDirectoryAttributesSuccessfully {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve directory attributes and timestamps. [Kernel32\GetFileAttributesExW, System Error Code: " . A_LastError . "]")
     }
 
-    directoryHandle := DllCall("Kernel32\CreateFileW", "WStr", directoryPath, "UInt", 0x80000000, "UInt", 0x1, "Ptr", 0, "UInt", 3, "UInt", 0x02000000, "Ptr", 0, "Ptr")
-    if directoryHandle = -1 {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to open directory. [Kernel32\CreateFileW" . ", System Error Code: " . A_LastError . "]")
+    if timeType = "" {
+        directoryTimesAsUtcMap := Map()
+        for currentTimeTypeName, currentByteOffset in timeTypeOffsetMap {
+            convertedFileTimeToSystemTimeSuccessfully := DllCall("Kernel32\FileTimeToSystemTime", "Ptr", fileAttributeDataBuffer.Ptr + currentByteOffset, "Ptr", systemTimeBuffer.Ptr, "Int")
+            if !convertedFileTimeToSystemTimeSuccessfully {
+                LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert file time to system time. [Kernel32\FileTimeToSystemTime, System Error Code: " . A_LastError . "]")
+            }
+
+            year   := NumGet(systemTimeBuffer, 0, "UShort")
+            month  := NumGet(systemTimeBuffer, 2, "UShort")
+            day    := NumGet(systemTimeBuffer, 6, "UShort")
+            hour   := NumGet(systemTimeBuffer, 8, "UShort")
+            minute := NumGet(systemTimeBuffer, 10, "UShort")
+            second := NumGet(systemTimeBuffer, 12, "UShort")
+
+            directoryTimesAsUtcMap[currentTimeTypeName] := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, month, day, hour, minute, second)
+        }
+
+        return directoryTimesAsUtcMap
     }
 
-    fileTimesBuffer := Buffer(24, 0)
+    fileTimeByteOffset := timeTypeOffsetMap[timeType]
 
-    retrievedDirectoryDateAndTimeSuccessfully := DllCall("Kernel32\GetFileTime", "Ptr", directoryHandle, "Ptr", fileTimesBuffer.Ptr, "Ptr", fileTimesBuffer.Ptr + 8, "Ptr", fileTimesBuffer.Ptr + 16, "Int")
-    if !retrievedDirectoryDateAndTimeSuccessfully {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve date and time for when directory was created, last accessed and last modified. [Kernel32\GetFileTime" . ", System Error Code: " . A_LastError . "]")
-    }
-
-    utcFileTimeBuffer := Buffer(8, 0)
-
-    DllCall("RtlMoveMemory", "Ptr", utcFileTimeBuffer.Ptr, "Ptr", fileTimesBuffer.Ptr + offset, "UPtr", 8)
-
-    systemTimeBuffer := Buffer(16, 0)
-
-    convertedFileTimeToSystemTimeSuccessfully := DllCall("Kernel32\FileTimeToSystemTime", "Ptr", utcFileTimeBuffer.Ptr, "Ptr", systemTimeBuffer.Ptr, "Int")
+    convertedFileTimeToSystemTimeSuccessfully := DllCall("Kernel32\FileTimeToSystemTime", "Ptr", fileAttributeDataBuffer.Ptr + fileTimeByteOffset, "Ptr", systemTimeBuffer.Ptr, "Int")
     if !convertedFileTimeToSystemTimeSuccessfully {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert file time to system time. [Kernel32\FileTimeToSystemTime" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert file time to system time. [Kernel32\FileTimeToSystemTime, System Error Code: " . A_LastError . "]")
     }
 
     year   := NumGet(systemTimeBuffer, 0, "UShort")
@@ -1048,15 +1105,13 @@ GetDirectoryTimeAsTimestamp(directoryPath, timeType) {
     hour   := NumGet(systemTimeBuffer, 8, "UShort")
     minute := NumGet(systemTimeBuffer, 10, "UShort")
     second := NumGet(systemTimeBuffer, 12, "UShort")
-
-    DllCall("Kernel32\CloseHandle", "Ptr", directoryHandle)
 
     utcTimestamp := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, month, day, hour, minute, second)
 
     return utcTimestamp
 }
 
-GetFileTimeAsTimestamp(filePath, timeType) {
+GetFileTimeAsTimestamp(filePath, timeType := "") {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
@@ -1069,38 +1124,46 @@ GetFileTimeAsTimestamp(filePath, timeType) {
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         timeTypeWhitelist := Format('"{1}", "{2}", "{3}"', "Accessed", "Created", "Modified")
-        RegisterMethod("filePath As String [Constraint: Path], timeType As String [Whitelist: " . timeTypeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("filePath As String [Constraint: Path], timeType As String [Optional] [Whitelist: " . timeTypeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, timeType])
 
-    offset := unset
-    switch timeType {
-        case "Accessed": offset := 8
-        case "Created":  offset := 0
-        case "Modified": offset := 16
+    static fileAttributeDataBuffer := Buffer(36)
+    static systemTimeBuffer        := Buffer(16)
+    static getFileExInfoStandard   := 0
+    static timeTypeOffsetMap       := Map("Created", 4, "Accessed", 12, "Modified", 20)
+
+    retrievedFileAttributesSuccessfully := DllCall("Kernel32\GetFileAttributesExW", "WStr", filePath, "Int", getFileExInfoStandard, "Ptr", fileAttributeDataBuffer.Ptr, "Int")
+    if !retrievedFileAttributesSuccessfully {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve file attributes and timestamps. [Kernel32\GetFileAttributesExW, System Error Code: " . A_LastError . "]")
     }
 
-    fileHandle := DllCall("Kernel32\CreateFileW", "WStr", filePath, "UInt", 0x80000000, "UInt", 0x1, "Ptr", 0, "UInt", 3, "UInt", 0x02000000, "Ptr", 0, "Ptr")
-    if fileHandle = -1 {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to open file. [Kernel32\CreateFileW" . ", System Error Code: " . A_LastError . "]")
+    if timeType = "" {
+        fileTimesAsUtcMap := Map()
+        for currentTimeTypeName, currentByteOffset in timeTypeOffsetMap {
+            convertedFileTimeToSystemTimeSuccessfully := DllCall("Kernel32\FileTimeToSystemTime", "Ptr", fileAttributeDataBuffer.Ptr + currentByteOffset, "Ptr", systemTimeBuffer.Ptr, "Int")
+            if !convertedFileTimeToSystemTimeSuccessfully {
+                LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert file time to system time. [Kernel32\FileTimeToSystemTime, System Error Code: " . A_LastError . "]")
+            }
+
+            year   := NumGet(systemTimeBuffer, 0, "UShort")
+            month  := NumGet(systemTimeBuffer, 2, "UShort")
+            day    := NumGet(systemTimeBuffer, 6, "UShort")
+            hour   := NumGet(systemTimeBuffer, 8, "UShort")
+            minute := NumGet(systemTimeBuffer, 10, "UShort")
+            second := NumGet(systemTimeBuffer, 12, "UShort")
+
+            fileTimesAsUtcMap[currentTimeTypeName] := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, month, day, hour, minute, second)
+        }
+
+        return fileTimesAsUtcMap
     }
 
-    fileTimesBuffer := Buffer(24, 0)
+    fileTimeByteOffset := timeTypeOffsetMap[timeType]
 
-    retrievedFileDateAndTimeSuccessfully := DllCall("Kernel32\GetFileTime", "Ptr", fileHandle, "Ptr", fileTimesBuffer.Ptr, "Ptr", fileTimesBuffer.Ptr + 8, "Ptr", fileTimesBuffer.Ptr + 16, "Int")
-    if !retrievedFileDateAndTimeSuccessfully {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve date and time for when file was created, last accessed and last modified. [Kernel32\GetFileTime" . ", System Error Code: " . A_LastError . "]")
-    }
-
-    utcFileTimeBuffer := Buffer(8, 0)
-
-    DllCall("RtlMoveMemory", "Ptr", utcFileTimeBuffer.Ptr, "Ptr", fileTimesBuffer.Ptr + offset, "UPtr", 8)
-
-    systemTimeBuffer := Buffer(16, 0)
-
-    convertedFileTimeToSystemTimeSuccessfully := DllCall("Kernel32\FileTimeToSystemTime", "Ptr", utcFileTimeBuffer.Ptr, "Ptr", systemTimeBuffer.Ptr, "Int")
+    convertedFileTimeToSystemTimeSuccessfully := DllCall("Kernel32\FileTimeToSystemTime", "Ptr", fileAttributeDataBuffer.Ptr + fileTimeByteOffset, "Ptr", systemTimeBuffer.Ptr, "Int")
     if !convertedFileTimeToSystemTimeSuccessfully {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert file time to system time. [Kernel32\FileTimeToSystemTime" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert file time to system time. [Kernel32\FileTimeToSystemTime, System Error Code: " . A_LastError . "]")
     }
 
     year   := NumGet(systemTimeBuffer, 0, "UShort")
@@ -1109,8 +1172,6 @@ GetFileTimeAsTimestamp(filePath, timeType) {
     hour   := NumGet(systemTimeBuffer, 8, "UShort")
     minute := NumGet(systemTimeBuffer, 10, "UShort")
     second := NumGet(systemTimeBuffer, 12, "UShort")
-
-    DllCall("Kernel32\CloseHandle", "Ptr", fileHandle)
 
     fileTimeAsUtc := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, month, day, hour, minute, second)
 

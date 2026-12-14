@@ -1,5 +1,4 @@
 #Requires AutoHotkey v2.0
-#Include ..\AHK_CNG (2021-11-03)\Class_CNG.ahk
 #Include Application Library.ahk
 #Include Base Library.ahk
 #Include Chrono Library.ahk
@@ -22,7 +21,7 @@ CleanOfficeLocksInDirectory(directoryPath) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath], "Clean Office Locks in Directory")
     overlayValue   := "Clean Office Locks in Directory (" . directoryPath . ")"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     deletedCount     := 0
     filesInDirectory := GetFilesFromDirectory(directoryPath, "~$*")
@@ -66,7 +65,7 @@ CombineCsvFilesFromPaths(paths, savePath, encoding, mode) {
         RegisterMethod("paths As Array, savePath As String [Constraint: Valid Path], encoding As String [Whitelist: " . encodingWhitelist . "], mode as String [Whitelist: " . modeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [paths, savePath, encoding, mode], "Combine CSV Files from Paths")
-    operationTrace := LogOperationBegan(operationTrace)
+    operationTrace := LogOperationStart(operationTrace)
 
     headerRow := unset
     dataRows  := []
@@ -128,7 +127,7 @@ CopyFileToTarget(filePath, targetDirectory, findValue := "", replaceValue := "")
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, targetDirectory, findValue, replaceValue], "Copy File to Target")
     overlayValue   := "Copy File to Target (" . filePath . ")"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     sourceFilename := GetPathComponents(filePath)["Filename"]
 
@@ -173,7 +172,7 @@ DeleteFile(filePath) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath], "Delete File")
     overlayValue   := "Delete File (" . filePath . ")"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     try {
         FileDelete(filePath)
@@ -200,7 +199,7 @@ EnsureDirectoryExists(directoryPath) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath], "Ensure Directory Exists")
     overlayValue   := "Ensure Directory Exists (" . directoryPath . ")"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     if DirExist(directoryPath) {
         LogOperationSkipped(operationTrace)
@@ -232,7 +231,7 @@ MoveFileToDirectory(filePath, directoryPath, overwrite := false) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, directoryPath, overwrite], "Move File to Directory")
     overlayValue   := "Move File to Directory (" . filePath . ")"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     filename   := GetPathComponents(filePath)["Filename"]
     targetPath := directoryPath . filename
@@ -284,7 +283,7 @@ ReadFileOnHashMatch(filePath, expectedHash) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, expectedHash], "Read File on Hash Match")
     overlayValue   := "Read File on Hash Match (" . filePath . ")"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     fileHash := GetFileHash(filePath, "SHA-256")
     if fileHash != expectedHash {
@@ -312,99 +311,65 @@ WriteBase64IntoFileWithHash(base64Text, filePath, expectedHash) {
         RegisterMethod("base64Text As String [Constraint: Base64], filePath As String [Constraint: Valid Path], expectedHash As String [Constraint: SHA-256]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [base64Text, filePath, expectedHash], "Write Base64 into File with Hash")
-    overlayValue   := "Write Base64 into File with Hash" . " (" . filePath . ")"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    overlayValue   := "Write Base64 into File with Hash (" . filePath . ")"
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
-    requiredSizeInBytes   := 0
-    decodedByteCount      := 0
-    cryptStringBase64Flag := 0x1
-    decodedBinaryBuffer   := unset
-
-    needsWrite := true
     if FileExist(filePath) {
         fileHash := GetFileHash(filePath, "SHA-256")
-
-        if !(StrUpper(fileHash) = StrUpper(expectedHash)) {
-            DeleteFile(filePath)
-        } else {
-            needsWrite := false
+        if fileHash = expectedHash {
+            LogOperationSkipped(operationTrace)
+            return
         }
     }
 
-    if !needsWrite {
-        LogOperationSkipped(operationTrace)
-        return
+    static crypt32ModuleHandle         := 0
+    static cryptStringToBinaryWPointer := 0
+    static decodedBinaryBuffer         := Buffer(0)
+
+    if !crypt32ModuleHandle {
+        crypt32ModuleHandle := DllCall("Kernel32\LoadLibraryW", "Str", "crypt32.dll", "Ptr")
+        if !crypt32ModuleHandle {
+            LogOperationFailed(operationTrace, A_LineNumber, "Failed to load crypt32.dll. [Kernel32\LoadLibraryW, System Error Code: " . A_LastError . "]")
+        }
+        cryptStringToBinaryWPointer := DllCall("Kernel32\GetProcAddress", "Ptr", crypt32ModuleHandle, "AStr", "CryptStringToBinaryW", "Ptr")
     }
 
-    primaryDecodeSucceeded := true
-    try {
-        sizeProbeSucceeded := DllCall("Crypt32\CryptStringToBinaryW", "WStr", base64Text, "UInt", 0, "UInt", cryptStringBase64Flag, "Ptr", 0, "UInt*", &requiredSizeInBytes, "Ptr", 0, "Ptr", 0, "Int")
+    base64Length   := StrLen(base64Text)
+    maxDecodedSize := (base64Length * 3) // 4 + 3
 
-        if !sizeProbeSucceeded || requiredSizeInBytes <= 0 {
-            operationTrace["Context"] := "CryptStringToBinaryW size probe failed or returned zero size."
-        }
-
-        decodedBinaryBuffer := Buffer(requiredSizeInBytes, 0)
-        decodeCallSucceeded := DllCall("Crypt32\CryptStringToBinaryW", "WStr", base64Text, "UInt", 0, "UInt", cryptStringBase64Flag, "Ptr", decodedBinaryBuffer.Ptr, "UInt*", requiredSizeInBytes, "Ptr", 0, "Ptr", 0, "Int")
-
-        if !decodeCallSucceeded {
-            operationTrace["Context"] := "CryptStringToBinaryW decode call failed."
-        }
-
-        decodedByteCount := requiredSizeInBytes
-        if decodedByteCount <= 0 {
-            operationTrace["Context"] := "Decoded buffer is empty after decode."
-        }
-    } catch {
-        primaryDecodeSucceeded := false
+    if maxDecodedSize > decodedBinaryBuffer.Size {
+        decodedBinaryBuffer.Size := maxDecodedSize
     }
 
-    ; MSXML fallback if the primary attempt fails.
-    if !primaryDecodeSucceeded {
-        try {
-            xmlDocument := ComObject("MSXML2.DOMDocument.6.0")
-            base64Element := xmlDocument.createElement("b64")
-            base64Element.dataType := "bin.base64"
-            base64Element.text := base64Text
-            byteSafeArray := base64Element.nodeTypedValue
-            decodedByteCount := byteSafeArray.MaxIndex(1) + 1
-
-            if decodedByteCount <= 0 {
-                throw Error("Decoded byte array is empty after MSXML fallback.")
-            }
-        } catch as base64DecodingError {
-            LogOperationFailed(operationTrace, base64DecodingError.Line, base64DecodingError.Message)
-        }
-
-        decodedBinaryBuffer := Buffer(decodedByteCount, 0)
-        index := 0
-        while index < decodedByteCount {
-            NumPut("UChar", byteSafeArray[index], decodedBinaryBuffer, index)
-            index += 1
-        }
+    decodedByteCount    := maxDecodedSize
+    decodeCallSucceeded := DllCall(cryptStringToBinaryWPointer, "Str", base64Text, "UInt", base64Length, "UInt", 0x1, "Ptr", decodedBinaryBuffer.Ptr, "UInt*", &decodedByteCount, "Ptr", 0, "Ptr", 0, "Int")
+    if !decodeCallSucceeded || decodedByteCount = 0 {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to decode Base64 payload. [Crypt32\CryptStringToBinaryW, System Error Code: " . A_LastError . "]")
     }
 
     temporaryFilePath := filePath . ".part"
-    try {
-        fileHandle := FileOpen(temporaryFilePath, "w")
-        if !IsObject(fileHandle) {
-            throw Error("Failed to open temporary file for writing: " . temporaryFilePath)
-        }
+    fileHandle        := DllCall("Kernel32\CreateFileW", "Str", temporaryFilePath, "UInt", 0x40000000, "UInt", 0, "Ptr", 0, "UInt", 2, "UInt", 0x80, "Ptr", 0, "Ptr")
+    if fileHandle = -1 {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to open temporary file for writing. [Kernel32\CreateFileW, System Error Code: " . A_LastError . "]")
+    }
 
-        bytesWritten := fileHandle.RawWrite(decodedBinaryBuffer.Ptr, decodedByteCount)
-        fileHandle.Close()
+    bytesWritten   := 0
+    writeSucceeded := DllCall("Kernel32\WriteFile", "Ptr", fileHandle, "Ptr", decodedBinaryBuffer.Ptr, "UInt", decodedByteCount, "UInt*", &bytesWritten, "Ptr", 0, "Int")
+    writeError     := A_LastError
+    DllCall("Kernel32\CloseHandle", "Ptr", fileHandle)
 
-        if bytesWritten != decodedByteCount {
-            throw Error("Incomplete write. Expected " . decodedByteCount . " bytes but wrote " . bytesWritten . " bytes.")
-        }
+    if !writeSucceeded || bytesWritten != decodedByteCount {
+        DllCall("Kernel32\DeleteFileW", "Str", temporaryFilePath)
 
-        FileMove(temporaryFilePath, filePath, 1)
-    } catch as fileWriteOrMoveError {
-        try {
-            FileDelete(temporaryFilePath)
-        }
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to write decoded Base64 payload. [Kernel32\WriteFile, Expected: " . decodedByteCount . ", Written: " . bytesWritten . ", System Error Code: " . writeError . "]")
+    }
 
-        LogOperationFailed(operationTrace, fileWriteOrMoveError.Line, fileWriteOrMoveError.Message)
+    moveSucceeded := DllCall("Kernel32\MoveFileExW", "Str", temporaryFilePath, "Str", filePath, "UInt", 0x1, "Int")
+    if !moveSucceeded {
+        moveError := A_LastError
+        DllCall("Kernel32\DeleteFileW", "Str", temporaryFilePath)
+
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to move temporary file into place. [Kernel32\MoveFileExW, System Error Code: " . moveError . "]")
     }
 
     LogOperationCompleted(operationTrace)
@@ -429,7 +394,7 @@ WriteTextToFile(text, filePath, encoding, mode) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [text, filePath, encoding, mode], "Write Text to File")
     overlayValue   := "Write Text to File" . " (" . filePath . ") with Mode: " . mode
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     newLine := system["Constants"]["New Line"]
 
@@ -535,26 +500,103 @@ GetFileHash(filePath, algorithm) {
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        algorithmWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}", "{7}"', "MD2", "MD4", "MD5", "SHA-1", "SHA-256", "SHA-384", "SHA-512")
-        RegisterMethod("filePath as String, algorithm As String [Whitelist: " . algorithmWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
+        algorithmWhitelist := Format('"{1}", "{2}", "{3}"', "SHA-256", "SHA-384", "SHA-512")
+        RegisterMethod("filePath as String [Constraint: Path], algorithm As String [Whitelist: " . algorithmWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map(
+            "Use Uppercase for File Hash", Map("Default", 0, "Floor", 0, "Ceiling", 1)
+        ))
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath, algorithm])
 
-    switch algorithm {
-        case "MD2": algorithm := "MD2"
-        case "MD4": algorithm := "MD4"
-        case "MD5": algorithm := "MD5"
-        case "SHA-1": algorithm := "SHA1"
-        case "SHA-256": algorithm := "SHA256"
-        case "SHA-384": algorithm := "SHA384"
-        case "SHA-512": algorithm := "SHA512"
+    settings := methodRegistry[methodName]["Settings"]
+
+    useUppercaseForFileHash := settings["Use Uppercase for File Hash"]["Value"]
+
+    static bcryptModuleHandle          := 0
+    static crypt32ModuleHandle         := 0
+    static bcryptCreateHashPointer     := 0
+    static bcryptHashDataPointer       := 0
+    static bcryptFinishHashPointer     := 0
+    static cryptBinaryToStringWPointer := 0
+    static reusableHashHandles         := Map()
+    static readBuffer                  := Buffer(262144)
+    static readBufferPointer           := readBuffer.Ptr
+    static digestBuffer                := Buffer(64)
+    static digestBufferPointer         := digestBuffer.Ptr
+    static hexadecimalOutputBuffer     := Buffer(258)
+    static hexadecimalOutputPointer    := hexadecimalOutputBuffer.Ptr
+
+    if !bcryptModuleHandle {
+        bcryptModuleHandle := DllCall("Kernel32\LoadLibraryW", "Str", "bcrypt.dll", "Ptr")
+        if !bcryptModuleHandle {
+            LogOperationFailed(operationTrace, A_LineNumber, "Failed to load bcrypt.dll. [Kernel32\LoadLibraryW, System Error Code: " . A_LastError . "]")
+        }
+        bcryptCreateHashPointer := DllCall("Kernel32\GetProcAddress", "Ptr", bcryptModuleHandle, "AStr", "BCryptCreateHash", "Ptr")
+        bcryptHashDataPointer   := DllCall("Kernel32\GetProcAddress", "Ptr", bcryptModuleHandle, "AStr", "BCryptHashData", "Ptr")
+        bcryptFinishHashPointer := DllCall("Kernel32\GetProcAddress", "Ptr", bcryptModuleHandle, "AStr", "BCryptFinishHash", "Ptr")
     }
 
-    try {
-        fileHash := Hash.File(algorithm, filePath)
-    } catch as fileHashError {
-        LogOperationFailed(operationTrace, fileHashError.Line, fileHashError.Message)
+    if !crypt32ModuleHandle {
+        crypt32ModuleHandle := DllCall("Kernel32\LoadLibraryW", "Str", "crypt32.dll", "Ptr")
+        if !crypt32ModuleHandle {
+            LogOperationFailed(operationTrace, A_LineNumber, "Failed to load crypt32.dll. [Kernel32\LoadLibraryW, System Error Code: " . A_LastError . "]")
+        }
+        cryptBinaryToStringWPointer := DllCall("Kernel32\GetProcAddress", "Ptr", crypt32ModuleHandle, "AStr", "CryptBinaryToStringW", "Ptr")
     }
+
+    digestByteLength := (algorithm = "SHA-256") ? 32 : (algorithm = "SHA-384") ? 48 : 64
+
+    if !reusableHashHandles.Has(algorithm) {
+        algorithmPseudoHandle := (algorithm = "SHA-256") ? 0x00000041 : (algorithm = "SHA-384") ? 0x00000051 : 0x00000061
+        hashHandle            := 0
+        createHashStatus      := DllCall(bcryptCreateHashPointer, "Ptr", algorithmPseudoHandle, "Ptr*", &hashHandle, "Ptr", 0, "UInt", 0, "Ptr", 0, "UInt", 0, "UInt", 0x00000020, "Int")
+        if createHashStatus != 0 {
+            LogOperationFailed(operationTrace, A_LineNumber, "Failed to create reusable hash handle. [bcrypt\BCryptCreateHash, NTSTATUS: 0x" . Format("{:08X}", createHashStatus & 0xFFFFFFFF) . "]")
+        }
+
+        reusableHashHandles[algorithm] := hashHandle
+    } else {
+        hashHandle := reusableHashHandles[algorithm]
+    }
+
+    fileHandle := DllCall("Kernel32\CreateFileW", "Str", filePath, "UInt", 0x80000000, "UInt", 7, "Ptr", 0, "UInt", 3, "UInt", 0x08000000, "Ptr", 0, "Ptr")
+    if fileHandle = -1 {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to open file. [Kernel32\CreateFileW, System Error Code: " . A_LastError . "]")
+    }
+
+    readSucceeded := 0
+    bytesRead     := 0
+    while (readSucceeded := DllCall("Kernel32\ReadFile", "Ptr", fileHandle, "Ptr", readBufferPointer, "UInt", 262144, "UInt*", &bytesRead, "Ptr", 0, "Int")) && bytesRead > 0 {
+        hashDataStatus := DllCall(bcryptHashDataPointer, "Ptr", hashHandle, "Ptr", readBufferPointer, "UInt", bytesRead, "UInt", 0, "Int")
+        if hashDataStatus != 0 {
+            DllCall("Kernel32\CloseHandle", "Ptr", fileHandle)
+            DllCall(bcryptFinishHashPointer, "Ptr", hashHandle, "Ptr", digestBufferPointer, "UInt", digestByteLength, "UInt", 0, "Int")
+
+            LogOperationFailed(operationTrace, A_LineNumber, "Failed to hash file chunk. [bcrypt\BCryptHashData, NTSTATUS: 0x" . Format("{:08X}", hashDataStatus & 0xFFFFFFFF) . "]")
+        }
+    }
+
+    lastError := A_LastError
+    DllCall("Kernel32\CloseHandle", "Ptr", fileHandle)
+
+    if !readSucceeded {
+        DllCall(bcryptFinishHashPointer, "Ptr", hashHandle, "Ptr", digestBufferPointer, "UInt", digestByteLength, "UInt", 0, "Int")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to read file. [Kernel32\ReadFile, System Error Code: " . lastError . "]")
+    }
+
+    finishHashStatus := DllCall(bcryptFinishHashPointer, "Ptr", hashHandle, "Ptr", digestBufferPointer, "UInt", digestByteLength, "UInt", 0, "Int")
+    if finishHashStatus != 0 {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to finalize hash digest. [bcrypt\BCryptFinishHash, NTSTATUS: 0x" . Format("{:08X}", finishHashStatus & 0xFFFFFFFF) . "]")
+    }
+
+    hexadecimalCharacterCount := digestByteLength * 2 + 1
+    encodingSuccessful        := DllCall(cryptBinaryToStringWPointer, "Ptr", digestBufferPointer, "UInt", digestByteLength, "UInt", 0x4000000C, "Ptr", hexadecimalOutputPointer, "UInt*", &hexadecimalCharacterCount, "Int")
+    if !encodingSuccessful {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to encode hash digest. [Crypt32\CryptBinaryToStringW, System Error Code: " . A_LastError . "]")
+    }
+
+    fileHash := (useUppercaseForFileHash)
+        ? StrUpper(StrGet(hexadecimalOutputPointer, digestByteLength * 2, "UTF-16"))
+        : StrGet(hexadecimalOutputPointer, digestByteLength * 2, "UTF-16")
 
     return fileHash
 }
@@ -660,56 +702,6 @@ GetTextFileLineCount(filePath) {
     return totalLineCount
 }
 
-GetWindowsBinaryType(executablePath) {
-    static timingBuffer     := Buffer(24, 0)
-    static qpcPrePointer    := timingBuffer.Ptr
-    static timestampPointer := timingBuffer.Ptr + 8
-    static qpcPostPointer   := timingBuffer.Ptr + 16
-
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
-    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
-
-    static methodName := A_ThisFunc
-    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("executablePath As String [Constraint: Path]", methodName, A_LineFile, A_LineNumber + 2, Map())
-    }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [executablePath])
-
-    static SCS_32BIT_BINARY := 0
-    static SCS_DOS_BINARY   := 1
-    static SCS_WOW_BINARY   := 2
-    static SCS_PIF_BINARY   := 3
-    static SCS_POSIX_BINARY := 4
-    static SCS_OS216_BINARY := 5
-    static SCS_64BIT_BINARY := 6
-
-    classificationResult := "N/A"
-    binaryType           := 0
-
-    binaryTypeRetrievedSuccessfully := DllCall("Kernel32\GetBinaryTypeW", "Str", executablePath, "UInt*", &binaryType, "Int")
-    if binaryTypeRetrievedSuccessfully {
-        switch binaryType {
-            case SCS_32BIT_BINARY:
-                classificationResult := "32-bit"
-            case SCS_64BIT_BINARY:
-                classificationResult := "64-bit"
-            case SCS_DOS_BINARY:
-                classificationResult := "DOS"
-            case SCS_WOW_BINARY:
-                classificationResult := "Windows 16-bit"
-            case SCS_PIF_BINARY:
-                classificationResult := "PIF"
-            case SCS_POSIX_BINARY:
-                classificationResult := "POSIX"
-            case SCS_OS216_BINARY:
-                classificationResult := "OS/2"
-        }
-    }
-
-    return classificationResult
-}
-
 ParseDelimitedRowsToArrayOfMaps(content, delimiter := "|") {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
@@ -783,36 +775,64 @@ ReadFile(filePath) {
 
     fileBuffer      := FileRead(filePath, "RAW")
     fileSizeInBytes := fileBuffer.Size
-    fileContents    := ""
-
-    firstByte  := NumGet(fileBuffer.Ptr, 0, "UChar")
-    secondByte := fileSizeInBytes > 1 ? NumGet(fileBuffer.Ptr, 1, "UChar") : 0
-    thirdByte  := fileSizeInBytes > 2 ? NumGet(fileBuffer.Ptr, 2, "UChar") : 0
-    fourthByte := fileSizeInBytes > 3 ? NumGet(fileBuffer.Ptr, 3, "UChar") : 0
-
-    if fileSizeInBytes >= 3 && firstByte=0xEF && secondByte=0xBB && thirdByte=0xBF {
-        fileContents := StrGet(fileBuffer.Ptr + 3, fileSizeInBytes - 3, "UTF-8")
-    } else if fileSizeInBytes >= 2 && firstByte=0xFF && secondByte=0xFE {
-        fileContents := StrGet(fileBuffer.Ptr + 2, (fileSizeInBytes - 2) // 2, "UTF-16")
-    } else if fileSizeInBytes >= 2 && firstByte=0xFE && secondByte=0xFF {
-        bigEndianSizeInBytes := fileSizeInBytes - 2
-        byteSwappedBuffer    := Buffer(bigEndianSizeInBytes)
-        sourcePointer        := fileBuffer.Ptr + 2
-
-        Loop bigEndianSizeInBytes // 2 {
-            byteOffset := (A_Index - 1) * 2
-            NumPut("UChar", NumGet(sourcePointer + byteOffset, 1, "UChar"), byteSwappedBuffer.Ptr + byteOffset, 0)
-            NumPut("UChar", NumGet(sourcePointer + byteOffset, 0, "UChar"), byteSwappedBuffer.Ptr + byteOffset, 1)
-        }
-
-        fileContents := StrGet(byteSwappedBuffer.Ptr, bigEndianSizeInBytes // 2, "UTF-16")
-    } else if (fileSizeInBytes >= 4 && ((firstByte=0x00 && secondByte=0x00 && thirdByte=0xFE && fourthByte=0xFF) || (firstByte=0xFF && secondByte=0xFE && thirdByte=0x00 && fourthByte=0x00))) {
-        LogOperationFailed(operationTrace, A_LineNumber, "UTF-32 encoded text for file is not supported.")
-    } else {
-        fileContents := StrGet(fileBuffer.Ptr, fileSizeInBytes, "UTF-8")
+    if fileSizeInBytes = 0 {
+        return ""
     }
 
-    if SubStr(fileContents, 1, 1) = Chr(0xFEFF) {
+    fileBufferPointer := fileBuffer.Ptr
+    firstTwoBytes     := (fileSizeInBytes >= 2) ? NumGet(fileBufferPointer, 0, "UShort") : 0
+
+    if fileSizeInBytes >= 4 && ((firstTwoBytes = 0xFEFF && NumGet(fileBufferPointer, 2, "UShort") = 0x0000) || (firstTwoBytes = 0x0000 && NumGet(fileBufferPointer, 2, "UShort") = 0xFFFE)) {
+        isBigEndian    := (firstTwoBytes = 0x0000)
+        codePointCount := (fileSizeInBytes - 4) // 4
+        readOffset     := 4
+        writeOffset    := 0
+
+        loop codePointCount {
+            codePoint := NumGet(fileBufferPointer, readOffset, "UInt")
+            if isBigEndian {
+                codePoint := ((codePoint & 0xFF) << 24) | ((codePoint & 0xFF00) << 8) | ((codePoint >> 8) & 0xFF00) | (codePoint >> 24)
+            }
+
+            if codePoint <= 0xFFFF {
+                if codePoint >= 0xD800 && codePoint <= 0xDFFF {
+                    codePoint := 0xFFFD
+                }
+
+                NumPut("UShort", codePoint, fileBufferPointer, writeOffset)
+                writeOffset += 2
+            } else if codePoint <= 0x10FFFF {
+                adjustedCodePoint := codePoint - 0x10000
+                NumPut("UShort", 0xD800 | (adjustedCodePoint >> 10), "UShort", 0xDC00 | (adjustedCodePoint & 0x3FF), fileBufferPointer, writeOffset)
+                writeOffset += 4
+            } else {
+                NumPut("UShort", 0xFFFD, fileBufferPointer, writeOffset)
+                writeOffset += 2
+            }
+
+            readOffset += 4
+        }
+
+        fileContents := StrGet(fileBufferPointer, writeOffset // 2, "UTF-16")
+    } else if fileSizeInBytes >= 3 && firstTwoBytes = 0xBBEF && NumGet(fileBufferPointer, 2, "UChar") = 0xBF {
+        fileContents := StrGet(fileBufferPointer + 3, fileSizeInBytes - 3, "UTF-8")
+    } else if fileSizeInBytes >= 2 && firstTwoBytes = 0xFEFF {
+        fileContents := StrGet(fileBufferPointer + 2, (fileSizeInBytes - 2) // 2, "UTF-16")
+    } else if fileSizeInBytes >= 2 && firstTwoBytes = 0xFFFE {
+        characterCount := (fileSizeInBytes - 2) // 2
+        byteOffset     := 2
+        loop characterCount {
+            codeUnit := NumGet(fileBufferPointer, byteOffset, "UShort")
+            NumPut("UShort", ((codeUnit & 0xFF) << 8) | (codeUnit >> 8), fileBufferPointer, byteOffset)
+            byteOffset += 2
+        }
+
+        fileContents := StrGet(fileBufferPointer + 2, characterCount, "UTF-16")
+    } else {
+        fileContents := StrGet(fileBufferPointer, fileSizeInBytes, "UTF-8")
+    }
+
+    if Ord(fileContents) = 0xFEFF {
         fileContents := SubStr(fileContents, 2)
     }
 

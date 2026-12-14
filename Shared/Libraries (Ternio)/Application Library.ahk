@@ -30,7 +30,7 @@ RegisterApplications() {
         ))
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [], "Register Applications")
-    operationTrace := LogOperationBegan(operationTrace)
+    operationTrace := LogOperationStart(operationTrace)
 
     global applicationRegistry
 
@@ -497,7 +497,37 @@ RegisterApplications() {
                 executableVersion := FileGetVersion(application["Executable Path"])
             }
 
-            application["Executable Binary Type"] := GetWindowsBinaryType(application["Executable Path"])
+            static SCS_32BIT_BINARY := 0
+            static SCS_DOS_BINARY   := 1
+            static SCS_WOW_BINARY   := 2
+            static SCS_PIF_BINARY   := 3
+            static SCS_POSIX_BINARY := 4
+            static SCS_OS216_BINARY := 5
+            static SCS_64BIT_BINARY := 6
+
+            binaryTypeValue          := 0
+            binaryTypeClassification := "N/A"
+
+            if DllCall("Kernel32\GetBinaryTypeW", "Str", application["Executable Path"], "UInt*", &binaryTypeValue, "Int") {
+                switch binaryTypeValue {
+                    case SCS_32BIT_BINARY:
+                        binaryTypeClassification := "32-bit"
+                    case SCS_64BIT_BINARY:
+                        binaryTypeClassification := "64-bit"
+                    case SCS_DOS_BINARY:
+                        binaryTypeClassification := "DOS"
+                    case SCS_WOW_BINARY:
+                        binaryTypeClassification := "Windows 16-bit"
+                    case SCS_PIF_BINARY:
+                        binaryTypeClassification := "PIF"
+                    case SCS_POSIX_BINARY:
+                        binaryTypeClassification := "POSIX"
+                    case SCS_OS216_BINARY:
+                        binaryTypeClassification := "OS/2"
+                }
+            }
+
+            application["Executable Binary Type"] := binaryTypeClassification
             application["Executable Filename"]    := executableFilename
             application["Executable Hash"]        := GetFileHash(application["Executable Path"], "SHA-256")
             application["Executable Version"]     := executableVersion
@@ -858,7 +888,7 @@ RegisterApplications() {
     }
 
     if logToExecutionLog {
-        BatchAppendExecutionLog(installedApplications)
+        BatchAppendLog("Execution Log", installedApplications)
     }
 
     LogOperationCompleted(operationTrace)
@@ -887,7 +917,7 @@ CloseApplication(applicationName) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [applicationName], "Close Application")
     overlayValue   := "Close Application (" . applicationName . ")"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     settings := methodRegistry[methodName]["Settings"]
 
@@ -1161,7 +1191,7 @@ ExcelStartingRun(documentName, saveDirectory, code, spreadsheetOperationsTemplat
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [documentName, saveDirectory, code, spreadsheetOperationsTemplate, displayName], "Excel Starting Run")
     overlayValue   := (displayName = "" ? documentName : displayName) . " Excel Starting Run"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     settings := methodRegistry[methodName]["Settings"]
 
@@ -1256,7 +1286,7 @@ ExcelExtensionRun(documentName, saveDirectory, code, spreadsheetOperationsTempla
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"),
         [documentName, saveDirectory, code, spreadsheetOperationsTemplate, displayName, foundationCheckpointsCondition, augmentationCheckpointsCondition], "Excel Extension Run")
     overlayValue   := (displayName = "" ? documentName : displayName) . " Excel Extension Run"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     applicationName := "Excel"
     if !(applicationRegistry.Has(applicationName) && applicationRegistry[applicationName]["Installed"]) {
@@ -1427,7 +1457,7 @@ OpenVisualBasicEditorAndRunCode(excelApplication, code) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [excelApplication, code], "Open Visual Basic Editor and Run Code")
     overlayValue   := "Open Visual Basic Editor and Run Code (Length: " . StrLen(code) . ")"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     applicationName := "Excel"
     if !(applicationRegistry.Has(applicationName) && applicationRegistry[applicationName]["Installed"]) {
@@ -1678,7 +1708,7 @@ StartSqlServerManagementStudioAndConnect() {
         ))
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [], "Start SQL Server Management Studio and Connect")
-    operationTrace := LogOperationBegan(operationTrace)
+    operationTrace := LogOperationStart(operationTrace)
 
     applicationName := "SQL Server Management Studio"
     if !(applicationRegistry.Has(applicationName) && applicationRegistry[applicationName]["Installed"]) {
@@ -1728,7 +1758,7 @@ ExecuteSqlQueryAndSaveAsCsv(code, saveDirectory, filename) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [code, saveDirectory, filename], "Execute SQL Query and Save as CSV")
     overlayValue   := "Execute SQL Query and Save as CSV (" . filename . ")"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     applicationName := "SQL Server Management Studio"
     if !(applicationRegistry.Has(applicationName) && applicationRegistry[applicationName]["Installed"]) {
@@ -1899,7 +1929,7 @@ ExecuteAutomationApp(appName, utcTimestamp := "") {
         utcTimestampLabel   := FormatTime(compactUtcTimestamp . " L1033", "dddd '@' HH:mm:ss 'UTC'")
         overlayValue        := Format("Execute Automation App ({} @ {})", appName, utcTimestampLabel)
     }
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     applicationName := "Toad for Oracle"
     if !(applicationRegistry.Has(applicationName) && applicationRegistry[applicationName]["Installed"]) {

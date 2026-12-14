@@ -1,6 +1,4 @@
 #Requires AutoHotkey v2.0
-#Include ..\AHK_CNG (2021-11-03)\Class_CNG.ahk
-#Include ..\jsongo_AHKv2 (2025-02-26)\jsongo.v2.ahk
 #Include Application Library.ahk
 #Include Chrono Library.ahk
 #Include File Library.ahk
@@ -25,10 +23,10 @@ global overlay := Map(
     "Lines", Map(),
     "Order", [],
     "Status", Map(
-        "Began",     "... Began " .     "▶️",
-        "Completed", "... Completed " . "✔️",
-        "Failed",    "... Failed " .    "✖️",
-        "Skipped",   "... Skipped " .   "➡️"
+        "Running",   "... Running " .   "🔄",
+        "Completed", "... Completed " . "✅",
+        "Failed",    "... Failed " .    "❌",
+        "Skipped",   "... Skipped " .   "⏭️"
     )
 )
 global symbolLedger := Map(
@@ -58,13 +56,13 @@ global system := Map(
             "Value", 0,
             "Whitelist", 0,
             "Operation Sequence Number", 0,
-            "Run Telemetry Order", 0
+            "Telemetry Sequence Number", 0
         ),
         "Cycle", "Stopped",
         "Execution Log", [],
         "Operation Log", [],
-        "Run Telemetry", [],
-        "Symbol Ledger", []
+        "Symbol Ledger", [],
+        "Telemetry Log", []
     ),
     "Mappings", Map(),
     "Paths", Map(),
@@ -93,7 +91,7 @@ ActivateWindow(windowSearchResults, maximizeWindow := false) {
         ))
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [windowSearchResults, maximizeWindow], "Activate Window")
-    operationTrace := LogOperationBegan(operationTrace)
+    operationTrace := LogOperationStart(operationTrace)
 
     settings := methodRegistry[methodName]["Settings"]
 
@@ -161,7 +159,7 @@ BuildSpreadsheetOperationsTemplate(release) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [release], "Build Spreadsheet Operations Template")
     overlayValue   := "Build Spreadsheet Operations Template (" . release . ")"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     applicationName := "Excel"
     if !(applicationRegistry.Has(applicationName) && applicationRegistry[applicationName]["Installed"]) {
@@ -216,7 +214,7 @@ PasteText(text, commentPrefix := "") {
         ))
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [text, commentPrefix], "Paste Text")
-    operationTrace := LogOperationBegan(operationTrace)
+    operationTrace := LogOperationStart(operationTrace)
 
     newLine := system["Constants"]["New Line"]
 
@@ -419,7 +417,7 @@ PerformMouseActionAtCoordinates(mouseAction, coordinatePair) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [mouseAction, coordinatePair], "Perform Mouse Action at Coordinates")
     overlayValue   := "Perform Mouse Action at Coordinates (" . mouseAction . " @ " . coordinatePair . ")"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     coordinates := StrSplit(coordinatePair, "x")
     x := coordinates[1] + 0
@@ -483,7 +481,7 @@ PerformMouseDragBetweenCoordinates(startCoordinatePair, endCoordinatePair, mouse
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [startCoordinatePair, endCoordinatePair, mouseButton, modifierKeys], "Perform Mouse Drag Between Coordinates")
     overlayValue   := "Perform Mouse Drag Between Coordinates (" . mouseButton . ", " . startCoordinatePair . " to " . endCoordinatePair . ")"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     modeBeforeAction := A_CoordModeMouse
     CoordMode("Mouse", "Screen")
@@ -559,192 +557,6 @@ PerformMouseDragBetweenCoordinates(startCoordinatePair, endCoordinatePair, mouse
     }
 
     CoordMode("Mouse", modeBeforeAction)
-
-    LogOperationCompleted(operationTrace)
-}
-
-ValidateConfiguration(configuration) {
-    static timingBuffer     := Buffer(24, 0)
-    static qpcPrePointer    := timingBuffer.Ptr
-    static timestampPointer := timingBuffer.Ptr + 8
-    static qpcPostPointer   := timingBuffer.Ptr + 16
-
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
-    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
-
-    static methodName := A_ThisFunc
-    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("configuration As Map", methodName, A_LineFile, A_LineNumber + 2, Map())
-    }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [configuration], "Validate Configuration")
-    operationTrace := LogOperationBegan(operationTrace)
-
-    if Type(configuration) != "Map" {
-        LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root did not return the data type of Map.")
-    }
-
-    rootContracts := Map(
-        "Application Whitelist",                       ParseDataContract("Array"),
-        "Application Executable Directory Candidates", ParseDataContract("Array"),
-        "Application Base Directories",                ParseDataContract("Array"),
-        "Settings",                                    ParseDataContract("Map"),
-        "Execution Log",                               ParseDataContract("Map"),
-        "Run Telemetry",                               ParseDataContract("Map")
-    )
-
-    settingContracts := Map(
-        "Logging Mode",          ParseDataContract('String [Constraint: Single Line] [Whitelist: "All", "Failures Only", "Off"]'),
-        "Intermission Interval", ParseDataContract('Integer [Constraint: Universal Transverse Mercator Zone]'),
-        "Termination Action",    ParseDataContract('String [Constraint: Single Line] [Whitelist: "Exit Application", "Make Overlay Opaque and Wait for Escape"]'),
-        "Image Variant Preset",  ParseDataContract('String [Constraint: Single Line] [Whitelist: "Heroes", "Middle-earth", "NATO Phonetic Alphabet"]'),
-        "Computer Alias",        ParseDataContract("String [Optional] [Constraint: Filename]"),
-        "Advanced Mode",         ParseDataContract("Integer [Constraint: Boolean]")
-    )
-
-    applicationWhitelistItemContract := ParseDataContract("String [Constraint: Application Name]")
-    applicationBaseDirectoryContract := ParseDataContract("String [Constraint: Valid Directory]")
-    booleanFlagContract              := ParseDataContract("Integer [Constraint: Boolean]")
-
-    candidateElementContracts := [
-        Map("Field Name", "Name",       "Contract", ParseDataContract("String [Constraint: Application Name]")),
-        Map("Field Name", "Executable", "Contract", ParseDataContract("String")),
-        Map("Field Name", "Directory",  "Contract", ParseDataContract("String"))
-    ]
-
-    executionLogEntries := Map()
-    for entry in [
-        "Project Hash", "Application Library Hash", "Base Library Hash", "Chrono Library Hash", "File Library Hash", "Image Library Hash", "Logging Library Hash", "Operating System",
-        "Windows Installation Date", "Computer Name", "Computer Alias", "Username", "Country or Region", "Motherboard", "BIOS", "CPU",
-        "Memory Size and Type", "System Disk", "System Disk Total Bytes", "System Disk Windows Total Size", "Display GPU", "Monitor", "Monitor Count", "Refresh Rate",
-        "Color Mode", "Timeout Before Lock"
-    ] {
-        executionLogEntries[entry] := true
-    }
-
-    runTelemetryEntries := Map()
-    for entry in [
-        "Duration in Milliseconds", "Number of Readings", "QPC Earliest Reading", "QPC Latest Reading", "QPC Pre Timestamp", "QPC Post Timestamp", "QPC Pre-Post Delta", "Tick Count Pre",
-        "Computer Uptime in Seconds", "Session Uptime in Seconds", "Commit Total Bytes", "Commit Limit Bytes", "Commit Peak Bytes", "Commit Used Percent", "Kernel Total Bytes", "Kernel Paged Bytes",
-        "Kernel Nonpaged Bytes", "Physical Used Bytes", "Physical Total Bytes", "Physical Used Percent", "System Cache Bytes", "System Handle Count", "System Process Count", "System Thread Count",
-        "System Disk Free Bytes", "System Disk Windows Free Size"
-    ] {
-        runTelemetryEntries[entry] := true
-    }
-
-    for rootFieldName in configuration {
-        if !rootContracts.Has(rootFieldName) {
-            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root contains unrecognized entry " . rootFieldName . ".")
-        }
-    }
-
-    for rootFieldName, rootContract in rootContracts {
-        if !configuration.Has(rootFieldName) {
-            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root missing " . rootFieldName . ".")
-        }
-
-        validation := ValidateValueAgainstContract(configuration[rootFieldName], rootContract)
-        if validation != "" {
-            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root for " . rootFieldName . " " . validation)
-        }
-    }
-
-    for index, applicationWhitelist in configuration["Application Whitelist"] {
-        validation := ValidateValueAgainstContract(applicationWhitelist, applicationWhitelistItemContract)
-        if validation != "" {
-            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root entry for Application Whitelist #" . index . " " . validation)
-        }
-    }
-
-    for index, applicationExecutableDirectoryCandidate in configuration["Application Executable Directory Candidates"] {
-        if Type(applicationExecutableDirectoryCandidate) != "Array" {
-            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root entry for Application Executable Directory Candidate #" . index . " did not return the data type of Array.")
-        }
-
-        if applicationExecutableDirectoryCandidate.Length != 3 {
-            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root entry for Application Executable Directory Candidate #" . index . " did not have the expected three elements.")
-        }
-
-        for elementIndex, candidateElement in candidateElementContracts {
-            validation := ValidateValueAgainstContract(applicationExecutableDirectoryCandidate[elementIndex], candidateElement["Contract"])
-            if validation != "" {
-                LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root entry for Application Executable Directory Candidate #" . index . " and " . candidateElement["Field Name"] . " " . validation)
-            }
-        }
-    }
-
-    for index, applicationBaseDirectory in configuration["Application Base Directories"] {
-        validation := ValidateValueAgainstContract(applicationBaseDirectory, applicationBaseDirectoryContract)
-        if validation != "" {
-            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root entry for Application Base Directory #" . index . " " . validation)
-        }
-    }
-
-    settings := configuration["Settings"]
-
-    for settingFieldName in settings {
-        if !settingContracts.Has(settingFieldName) {
-            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Settings contains unrecognized entry " . settingFieldName . ".")
-        }
-    }
-
-    for settingFieldName, settingContract in settingContracts {
-        if !settings.Has(settingFieldName) {
-            if settingContract["Optional"] = "" {
-                LogOperationFailed(operationTrace, A_LineNumber, "Configuration Settings missing " . settingFieldName . ".")
-            }
-
-            continue
-        }
-
-        validation := ValidateValueAgainstContract(settings[settingFieldName], settingContract)
-        if validation != "" {
-            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Settings entry for " . settingFieldName . " " . validation)
-        }
-    }
-
-    executionLog := configuration["Execution Log"]
-    for executionLogEntry in executionLog {
-        if !executionLogEntries.Has(executionLogEntry) {
-            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Execution Log contains unrecognized entry " . executionLogEntry . ".")
-        }
-    }
-
-    for executionLogEntry in executionLogEntries {
-        if !executionLog.Has(executionLogEntry) {
-            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Execution Log missing " . executionLogEntry . ".")
-        }
-
-        validation := ValidateValueAgainstContract(executionLog[executionLogEntry], booleanFlagContract)
-        if validation != "" {
-            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Execution Log entry for " . executionLogEntry . " " . validation)
-        }
-
-        if !settings["Advanced Mode"] && executionLog[executionLogEntry] {
-            switch executionLogEntry {
-                case "Windows Installation Date", "Motherboard", "BIOS", "CPU", "Memory Size and Type", "System Disk", "Display GPU", "Monitor":
-                    LogOperationFailed(operationTrace, A_LineNumber, "Configuration Execution Log doesn't allow " . executionLogEntry . " without enabling Advanced Mode.")
-            }
-        }
-    }
-
-    runTelemetry := configuration["Run Telemetry"]
-    for runTelemetryEntry in runTelemetry {
-        if !runTelemetryEntries.Has(runTelemetryEntry) {
-            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Run Telemetry contains unrecognized entry " . runTelemetryEntry . ".")
-        }
-    }
-
-    for runTelemetryEntry in runTelemetryEntries {
-        if !runTelemetry.Has(runTelemetryEntry) {
-            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Run Telemetry missing " . runTelemetryEntry . ".")
-        }
-
-        validation := ValidateValueAgainstContract(runTelemetry[runTelemetryEntry], booleanFlagContract)
-        if validation != "" {
-            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Run Telemetry entry for " . runTelemetryEntry . " " . validation)
-        }
-    }
 
     LogOperationCompleted(operationTrace)
 }
@@ -1111,6 +923,12 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                         if dataValue < 1 || dataValue > 60 {
                             return constraint . " is invalid (must be between 1 and 60)."
                         }
+                    case "Unix Seconds":
+                        if dataValue < -11644473600 {
+                            return constraint . " is invalid (under the value -11644473600, i.e. 1601-01-01 00:00:00)."
+                        } else if dataValue > 253402300799 {
+                            return constraint . " is invalid (over the value 253402300799, i.e. 9999-12-31 23:59:59)."
+                        }
                     case "Year":
                         if dataValue < 1601 || dataValue > 9999 {
                             return constraint . " is invalid (must be between 1601 and 9999)."
@@ -1123,9 +941,7 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
             if Type(dataValue) != "Map" {
                 return "Data Type must be a Map."
             }
-        case "Object":
-            ;  Data Type has no validation.
-
+        case "Object": ; Data Type has no validation.
             switch constraint {
                 case "":
                 case "COM Object":
@@ -1680,12 +1496,10 @@ CombineExcelCode(mainCode, spreadsheetOperationsTemplate, excelApplication) {
     telemetryVba     := ""
 
     excelTelemetry := Map(
-        "Computer Uptime in Seconds", system["Telemetry"]["System and Session Uptime"]["Computer Uptime in Seconds"],
-        "QPC Pre-Post Delta",         system["Telemetry"]["QPC Pre-Post Delta"],
+        "Telemetry Sequence Number",  system["Logging"]["Counters"]["Telemetry Sequence Number"],
         "QPC Midpoint Timestamp",     system["Telemetry"]["QPC Midpoint Timestamp"],
-        "Session Uptime in Seconds",  system["Telemetry"]["System and Session Uptime"]["Session Uptime in Seconds"],
-        "System Disk Free Bytes",     system["Telemetry"]["System Disk Space Snapshot"]["Free Bytes"],
         "Tick Count",                 system["Telemetry"]["Tick Count"],
+        "UTC Timestamp File Time",    system["Telemetry"]["UTC Timestamp File Time"] . "",
         "UTC Timestamp Integer",      system["Telemetry"]["UTC Timestamp Integer"] . "",
         "UTC Timestamp Precise",      system["Telemetry"]["UTC Timestamp Precise"]
     )
@@ -1767,7 +1581,7 @@ ComputeMouseMoveSpeed(startCoordinatePair, endCoordinatePair) {
     return computedMouseMoveSpeed
 }
 
-ConvertArrayToLineSeparatedString(array) {
+ConvertArrayToLineSeparatedString(sourceArray) {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
@@ -1779,14 +1593,14 @@ ConvertArrayToLineSeparatedString(array) {
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("array As Array", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("sourceArray As Array [Constraint: String Element]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [array])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [sourceArray])
 
     newLine := system["Constants"]["New Line"]
 
     lineSeparatedString := ""
-    for index, value in array {
+    for index, value in sourceArray {
         if index > 1 {
             lineSeparatedString .= newLine
         }
@@ -1798,49 +1612,48 @@ ConvertArrayToLineSeparatedString(array) {
 }
 
 ConvertHexStringToBase64(hexString, removePadding := true) {
-    static timingBuffer     := Buffer(24, 0)
-    static qpcPrePointer    := timingBuffer.Ptr
-    static timestampPointer := timingBuffer.Ptr + 8
-    static qpcPostPointer   := timingBuffer.Ptr + 16
+    queryPerformanceCounterPre  := 0
+    systemTimestamp             := 0
+    queryPerformanceCounterPost := 0
 
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
-    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
+    DllCall("QueryPerformanceCounter", "Int64*", &queryPerformanceCounterPre)
+    DllCall("GetSystemTimePreciseAsFileTime", "Int64*", &systemTimestamp)
+    DllCall("QueryPerformanceCounter", "Int64*", &queryPerformanceCounterPost)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("hexString As String [Constraint: Hexadecimal String], removePadding As Integer [Optional: true] [Constraint: Boolean]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [hexString])
+    operationTrace := BuildOperationTrace(methodName, queryPerformanceCounterPre, systemTimestamp, queryPerformanceCounterPost, [hexString, removePadding])
 
-    static CRYPT_STRING_BASE64 := 0x1
-    static CRYPT_STRING_NOCRLF := 0x40000000
-    static encodingFlags       := CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF
+    static crypt32ModuleHandle        := DllCall("Kernel32\LoadLibraryW", "Str", "Crypt32.dll", "Ptr")
+    static cryptStringToBinaryPointer := DllCall("Kernel32\GetProcAddress", "Ptr", crypt32ModuleHandle, "AStr", "CryptStringToBinaryW", "Ptr")
+    static cryptBinaryToStringPointer := DllCall("Kernel32\GetProcAddress", "Ptr", crypt32ModuleHandle, "AStr", "CryptBinaryToStringW", "Ptr")
+    static CRYPT_STRING_BASE64        := 0x1
+    static CRYPT_STRING_HEXRAW        := 0xC
+    static CRYPT_STRING_NOCRLF        := 0x40000000
+    static encodingFlags              := CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF
 
-    byteCount    := StrLen(hexString) // 2
-    binaryBuffer := Buffer(byteCount)
-    Loop byteCount {
-        characterIndex      := (A_Index - 1) * 2 + 1
-        byteHexadecimalPair := SubStr(hexString, characterIndex, 2)
-        computedByteValue   := ("0x" . byteHexadecimalPair) + 0
-        NumPut("UChar", computedByteValue, binaryBuffer, A_Index - 1)
+    hexStringLength := StrLen(hexString)
+    byteCount       := hexStringLength // 2
+    binaryBuffer    := Buffer(byteCount)
+
+    hexDecodingSuccessful := DllCall(cryptStringToBinaryPointer, "Str", hexString, "UInt", hexStringLength, "UInt", CRYPT_STRING_HEXRAW, "Ptr", binaryBuffer, "UInt*", &byteCount, "Ptr", 0, "Ptr", 0, "Int")
+    if !hexDecodingSuccessful {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to decode hex. [Crypt32\CryptStringToBinaryW, System Error Code: " . A_LastError . "]")
     }
 
-    requiredCharacterCount := 0
-    sizeProbeRetrievedSuccessfully := DllCall("Crypt32\CryptBinaryToStringW", "Ptr", binaryBuffer.Ptr, "UInt", binaryBuffer.Size, "UInt", encodingFlags, "Ptr", 0, "UInt*", &requiredCharacterCount, "Int")
-    if !sizeProbeRetrievedSuccessfully {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve size probe. [Crypt32\CryptBinaryToStringW" . ", System Error Code: " . A_LastError . "]")
-    }
+    requiredCharacterCount := ((byteCount + 2) // 3) * 4 + 1
+    outputUtf16Buffer      := Buffer(requiredCharacterCount * 2)
 
-    outputUtf16Buffer  := Buffer(requiredCharacterCount * 2)
-    encodingSuccessful := DllCall("Crypt32\CryptBinaryToStringW", "Ptr", binaryBuffer.Ptr, "UInt", binaryBuffer.Size, "UInt", encodingFlags, "Ptr", outputUtf16Buffer.Ptr, "UInt*", &requiredCharacterCount, "Int")
+    encodingSuccessful := DllCall(cryptBinaryToStringPointer, "Ptr", binaryBuffer, "UInt", byteCount, "UInt", encodingFlags, "Ptr", outputUtf16Buffer, "UInt*", &requiredCharacterCount, "Int")
     if !encodingSuccessful {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to encode. [Crypt32\CryptBinaryToStringW" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to encode. [Crypt32\CryptBinaryToStringW, System Error Code: " . A_LastError . "]")
     }
 
-    base64 := StrGet(outputUtf16Buffer.Ptr, , "UTF-16")
+    base64 := StrGet(outputUtf16Buffer, requiredCharacterCount, "UTF-16")
     if removePadding {
-        base64 := RegExReplace(base64, "=+$")
+        base64 := RTrim(base64, "=")
     }
 
     return base64
@@ -1862,58 +1675,43 @@ ConvertStringToVbaStringExpression(stringToConvert) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [stringToConvert])
 
-    expressionFragments     := []
-    currentAsciiRun         := ""
-    characterIndex          := 1
+    stringPointer           := StrPtr(stringToConvert)
     stringLengthInCodeUnits := StrLen(stringToConvert)
 
-    while characterIndex <= stringLengthInCodeUnits {
-        remainingText := SubStr(stringToConvert, characterIndex)
-        codePoint := Ord(remainingText)
-
-        if codePoint > 0xFFFF {
-            characterIndex += 2
-        } else {
-            characterIndex += 1
-        }
-
-        isPrintableAscii := codePoint >= 32 && codePoint <= 126
-        if isPrintableAscii {
-            if codePoint = 34 {
-                currentAsciiRun .= '""'
-            } else {
-                currentAsciiRun .= Chr(codePoint)
-            }
-
-            continue
-        }
-
-        if currentAsciiRun != "" {
-            expressionFragments.Push('"' . currentAsciiRun . '"')
-            currentAsciiRun := ""
-        }
-
-        if codePoint > 0xFFFF {
-            codePointMinusBase    := codePoint - 0x10000
-            highSurrogateCodeUnit := 0xD800 + (codePointMinusBase >> 10)
-            lowSurrogateCodeUnit  := 0xDC00 + (codePointMinusBase & 0x3FF)
-            expressionFragments.Push("ChrW(" . highSurrogateCodeUnit . ") & ChrW(" . lowSurrogateCodeUnit . ")")
-        } else {
-            expressionFragments.Push("ChrW(" . codePoint . ")")
-        }
-    }
-
-    if currentAsciiRun != "" {
-        expressionFragments.Push('"' . currentAsciiRun . '"')
-    }
-
     resultExpression := ""
-    for fragmentIndex, fragmentText in expressionFragments {
-        if fragmentIndex > 1 {
-            resultExpression .= " & "
+    VarSetStrCapacity(&resultExpression, stringLengthInCodeUnits * 6)
+
+    searchStartIndex  := 1
+    fragmentSeparator := ""
+
+    while searchStartIndex <= stringLengthInCodeUnits {
+        nonAsciiPosition := RegExMatch(stringToConvert, "[^\x20-\x7E]+", &nonAsciiMatch, searchStartIndex)
+
+        if !nonAsciiPosition {
+            remainingAsciiRun := searchStartIndex = 1 ? stringToConvert : SubStr(stringToConvert, searchStartIndex)
+            escapedAsciiRun   := StrReplace(remainingAsciiRun, '"', '""')
+            resultExpression .= fragmentSeparator . '"' . escapedAsciiRun . '"'
+            break
         }
 
-        resultExpression .= fragmentText
+        if nonAsciiPosition > searchStartIndex {
+            precedingAsciiRun := SubStr(stringToConvert, searchStartIndex, nonAsciiPosition - searchStartIndex)
+            escapedAsciiRun   := StrReplace(precedingAsciiRun, '"', '""')
+            resultExpression .= fragmentSeparator . '"' . escapedAsciiRun . '"'
+            fragmentSeparator := " & "
+        }
+
+        nonAsciiRunLength := nonAsciiMatch.Len
+        byteOffset        := (nonAsciiPosition - 1) * 2
+
+        loop nonAsciiRunLength {
+            codeUnit := NumGet(stringPointer, byteOffset, "UShort")
+            byteOffset += 2
+            resultExpression .= fragmentSeparator . "ChrW(" . codeUnit . ")"
+            fragmentSeparator := " & "
+        }
+
+        searchStartIndex := nonAsciiPosition + nonAsciiRunLength
     }
 
     return resultExpression
@@ -2108,63 +1906,34 @@ GetBase64FromFile(filePath) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath])
 
-    static CRYPT_STRING_BASE64 := 0x1
-    static CRYPT_STRING_NOCRLF := 0x40000000
-    static base64Flags         := CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF
+    static crypt32ModuleHandle                 := DllCall("Kernel32\LoadLibraryW", "Str", "Crypt32.dll", "Ptr")
+    static cryptBinaryToStringWFunctionPointer := DllCall("Kernel32\GetProcAddress", "Ptr", crypt32ModuleHandle, "AStr", "CryptBinaryToStringW", "Ptr")
 
-    fileContentBuffer  := FileRead(filePath, "RAW")
-    requiredCharacters := 0
+    static cryptStringBase64Flag := 0x1
+    static cryptStringNoCrLfFlag := 0x40000000
+    static base64EncodingFlags   := cryptStringBase64Flag | cryptStringNoCrLfFlag
 
-    sizeProbeRetrievedSuccessfully := DllCall("Crypt32\CryptBinaryToStringW", "Ptr", fileContentBuffer.Ptr, "UInt", fileContentBuffer.Size, "UInt", base64Flags, "Ptr", 0, "UInt*", &requiredCharacters, "Int")
-    if !sizeProbeRetrievedSuccessfully {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve size probe. [Crypt32\CryptBinaryToStringW" . ", System Error Code: " . A_LastError . "]")
+    fileContentBuffer := FileRead(filePath, "RAW")
+    fileByteCount     := fileContentBuffer.Size
+
+    if fileByteCount == 0 {
+        emptyBase64Output := ""
+
+        return emptyBase64Output
     }
 
-    outputUtf16Buffer  := Buffer(requiredCharacters * 2, 0)
-    encodingSuccessful := DllCall("Crypt32\CryptBinaryToStringW", "Ptr", fileContentBuffer.Ptr, "UInt", fileContentBuffer.Size, "UInt", base64Flags, "Ptr", outputUtf16Buffer.Ptr, "UInt*", &requiredCharacters, "Int")
+    base64CharacterCount   := ((fileByteCount + 2) // 3) * 4
+    requiredCharacterCount := base64CharacterCount + 1
+    outputUtf16Buffer      := Buffer(requiredCharacterCount * 2)
+
+    encodingSuccessful := DllCall(cryptBinaryToStringWFunctionPointer, "Ptr", fileContentBuffer.Ptr, "UInt", fileByteCount, "UInt", base64EncodingFlags, "Ptr", outputUtf16Buffer.Ptr, "UInt*", &requiredCharacterCount, "Int")
     if !encodingSuccessful {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to encode. [Crypt32\CryptBinaryToStringW" . ", System Error Code: " . A_LastError . "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to encode. [Crypt32\CryptBinaryToStringW, System Error Code: " . A_LastError . "]")
     }
 
-    base64Output := StrGet(outputUtf16Buffer.Ptr, "UTF-16")
+    base64Output := StrGet(outputUtf16Buffer.Ptr, base64CharacterCount, "UTF-16")
 
     return base64Output
-}
-
-GetTextHash(text, algorithm) {
-    static timingBuffer     := Buffer(24, 0)
-    static qpcPrePointer    := timingBuffer.Ptr
-    static timestampPointer := timingBuffer.Ptr + 8
-    static qpcPostPointer   := timingBuffer.Ptr + 16
-
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
-    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
-
-    static methodName := A_ThisFunc
-    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        algorithmWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}", "{7}"', "MD2", "MD4", "MD5", "SHA-1", "SHA-256", "SHA-384", "SHA-512")
-        RegisterMethod("text as String, algorithm As String [Whitelist: " . algorithmWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
-    }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [text, algorithm])
-
-    switch algorithm {
-        case "MD2": algorithm := "MD2"
-        case "MD4": algorithm := "MD4"
-        case "MD5": algorithm := "MD5"
-        case "SHA-1": algorithm := "SHA1"
-        case "SHA-256": algorithm := "SHA256"
-        case "SHA-384": algorithm := "SHA384"
-        case "SHA-512": algorithm := "SHA512"
-    }
-
-    try {
-        textHash := Hash.String(algorithm, text)
-    } catch as textHashError {
-        LogOperationFailed(operationTrace, textHashError.Line, textHashError.Message)
-    }
-
-    return textHash
 }
 
 KeyboardShortcut(primaryModifier, key, secondaryModifier := "") {
@@ -2179,8 +1948,8 @@ KeyboardShortcut(primaryModifier, key, secondaryModifier := "") {
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        modifierWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}"', "ALT", "CTRL", "CONTROL", "SHIFT", "WIN", "WINDOWS")
-        RegisterMethod("primaryModifier As String [Whitelist: " . modifierWhitelist . "], key As String, secondaryModifier As String [Optional] [Whitelist: " . modifierWhitelist . "]", methodName, A_LineFile, A_LineNumber + 5, Map(
+        modifierWhitelist := Format('"{1}", "{2}", "{3}", "{4}"', "ALT", "CTRL", "SHIFT", "WIN")
+        RegisterMethod("primaryModifier As String [Whitelist: " . modifierWhitelist . "], key As String [Constraint: Single Line], secondaryModifier As String [Optional] [Whitelist: " . modifierWhitelist . "]", methodName, A_LineFile, A_LineNumber + 5, Map(
                 "Tiny Delay", Map("Default", 64, "Floor", 16, "Ceiling", 256, "Delta", 32),
                 "Legacy Threshold", Map("Default", 128, "Floor", 16, "Ceiling", 256)
             ))
@@ -2198,70 +1967,55 @@ KeyboardShortcut(primaryModifier, key, secondaryModifier := "") {
         key := StrLower(key)
     }
 
-    SendMode("Input")
+    primaryKeyName := ""
+    switch primaryModifier {
+        case "ALT":
+            primaryKeyName := "Alt"
+        case "CTRL":
+            primaryKeyName := "Ctrl"
+        case "SHIFT":
+            primaryKeyName := "Shift"
+        case "WIN":
+            primaryKeyName := "LWin"
+    }
 
+    secondaryKeyName := ""
+    if secondaryModifier != "" {
+        switch secondaryModifier {
+            case "ALT":
+                secondaryKeyName := "Alt"
+            case "CTRL":
+                secondaryKeyName := "Ctrl"
+            case "SHIFT":
+                secondaryKeyName := "Shift"
+            case "WIN":
+                secondaryKeyName := "LWin"
+        }
+    }
+
+    SendMode("Input")
     if tinyDelay >= legacyThreshold {
         SendMode("Event")
         SetKeyDelay(0, tinyDelay)
     }
 
-    switch primaryModifier, false {
-        case "ALT":
-            Send("{Alt down}")
-        case "CTRL", "CONTROL":
-            Send("{Ctrl down}")
-        case "SHIFT":
-            Send("{Shift down}")
-        case "WIN", "WINDOWS":
-            Send("{LWin down}")
-    }
-
+    Send("{" . primaryKeyName . " down}")
     Sleep(tinyDelay)
 
-    if secondaryModifier != "" {
-        switch secondaryModifier, false {
-            case "ALT":
-                Send("{Alt down}")
-            case "CTRL", "CONTROL":
-                Send("{Ctrl down}")
-            case "SHIFT":
-                Send("{Shift down}")
-            case "WIN", "WINDOWS":
-                Send("{LWin down}")
-        }
-
+    if secondaryKeyName != "" {
+        Send("{" . secondaryKeyName . " down}")
         Sleep(tinyDelay)
     }
 
     Send(key)
     Sleep(tinyDelay)
 
-    if secondaryModifier != "" {
-        switch secondaryModifier, false {
-            case "ALT":
-                Send("{Alt up}")
-            case "CTRL", "CONTROL":
-                Send("{Ctrl up}")
-            case "SHIFT":
-                Send("{Shift up}")
-            case "WIN", "WINDOWS":
-                Send("{LWin up}")
-        }
-
+    if secondaryKeyName != "" {
+        Send("{" . secondaryKeyName . " up}")
         Sleep(tinyDelay)
     }
 
-    switch primaryModifier, false {
-        case "ALT":
-            Send("{Alt up}")
-        case "CTRL", "CONTROL":
-            Send("{Ctrl up}")
-        case "SHIFT":
-            Send("{Shift up}")
-        case "WIN", "WINDOWS":
-            Send("{LWin up}")
-    }
-
+    Send("{" . primaryKeyName . " up}")
     Sleep(tinyDelay)
 }
 
@@ -2303,7 +2057,7 @@ ModifyScreenCoordinates(horizontalValue, verticalValue, coordinatePair) {
     return modifiedCoordinatePair
 }
 
-RemoveDuplicatesFromArray(array) {
+RemoveDuplicatesFromArray(sourceArray, keepFirstEncountered := true) {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
@@ -2315,25 +2069,45 @@ RemoveDuplicatesFromArray(array) {
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("array As Array", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("sourceArray As Array, keepFirstEncountered As Integer [Optional: true] [Constraint: Boolean]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [array])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [sourceArray, keepFirstEncountered])
 
-    seen := Map()
-    index := array.Length
+    seenValues := Map()
+    seenValues.Capacity := sourceArray.Length
 
-    while index >= 1 {
-        currentValue := array[index]
-        if seen.Has(currentValue) {
-            array.RemoveAt(index)
-        } else {
-            seen[currentValue] := true
+    if keepFirstEncountered {
+        index := 1
+        while index <= sourceArray.Length {
+            if sourceArray.Has(index) {
+                currentValue := sourceArray[index]
+                if seenValues.Has(currentValue) {
+                    sourceArray.RemoveAt(index)
+                    continue
+                } else {
+                    seenValues[currentValue] := true
+                }
+            }
+
+            index += 1
         }
+    } else {
+        index := sourceArray.Length
+        while index >= 1 {
+            if sourceArray.Has(index) {
+                currentValue := sourceArray[index]
+                if seenValues.Has(currentValue) {
+                    sourceArray.RemoveAt(index)
+                } else {
+                    seenValues[currentValue] := true
+                }
+            }
 
-        index -= 1
+            index -= 1
+        }
     }
 
-    return array
+    return sourceArray
 }
 
 SearchForWindow(windowTitle, secondsToAttempt, customErrorMessage := "") {
@@ -2366,6 +2140,184 @@ SearchForWindow(windowTitle, secondsToAttempt, customErrorMessage := "") {
     }
 
     return windowSearchResults
+}
+
+ValidateConfiguration(configuration) {
+    static timingBuffer     := Buffer(24, 0)
+    static qpcPrePointer    := timingBuffer.Ptr
+    static timestampPointer := timingBuffer.Ptr + 8
+    static qpcPostPointer   := timingBuffer.Ptr + 16
+
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
+
+    static methodName := A_ThisFunc
+    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        RegisterMethod("configuration As Map", methodName, A_LineFile, A_LineNumber + 2, Map())
+    }
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [configuration])
+
+    rootContracts := Map(
+        "Application Whitelist",                       ParseDataContract("Array"),
+        "Application Executable Directory Candidates", ParseDataContract("Array"),
+        "Application Base Directories",                ParseDataContract("Array"),
+        "Settings",                                    ParseDataContract("Map"),
+        "Execution Log",                               ParseDataContract("Map"),
+        "Telemetry Log",                               ParseDataContract("Map")
+    )
+
+    settingContracts := Map(
+        "Logging Mode",          ParseDataContract('String [Constraint: Single Line] [Whitelist: "All", "Failures Only", "Off"]'),
+        "Intermission Interval", ParseDataContract('Integer [Constraint: Universal Transverse Mercator Zone]'),
+        "Termination Action",    ParseDataContract('String [Constraint: Single Line] [Whitelist: "Exit Application", "Make Overlay Opaque and Wait for Escape"]'),
+        "Image Variant Preset",  ParseDataContract('String [Constraint: Single Line] [Whitelist: "Classical Deities", "Heroes", "Middle-earth", "NATO Phonetic Alphabet"]'),
+        "Computer Alias",        ParseDataContract("String [Optional] [Constraint: Filename]"),
+        "Advanced Mode",         ParseDataContract("Integer [Constraint: Boolean]"),
+        "Unified Extensible Firmware Interface Plug and Play ID Unofficial Registry", ParseDataContract("String [Constraint: Path]")
+    )
+
+    applicationWhitelistItemContract := ParseDataContract("String [Constraint: Application Name]")
+    applicationBaseDirectoryContract := ParseDataContract("String [Constraint: Valid Directory]")
+    booleanFlagContract              := ParseDataContract("Integer [Constraint: Boolean]")
+
+    candidateElementContracts := [
+        Map("Field Name", "Name",       "Contract", ParseDataContract("String [Constraint: Application Name]")),
+        Map("Field Name", "Executable", "Contract", ParseDataContract("String")),
+        Map("Field Name", "Directory",  "Contract", ParseDataContract("String"))
+    ]
+
+    executionLogEntries := Map()
+    for entry in [
+        "Project Hash", "Application Library Hash", "Base Library Hash", "Chrono Library Hash", "File Library Hash", "Image Library Hash", "Logging Library Hash", "Operating System", "Windows Installation Date", "Computer Name",
+        "Computer Alias", "Username", "Country or Region", "Motherboard", "BIOS", "CPU", "Memory Size and Type", "System Disk", "System Disk Total Bytes", "System Disk Windows Total Size",
+        "Display GPU", "Monitor", "Monitor Count", "Refresh Rate", "Color Mode", "Timeout Before Lock"
+    ] {
+        executionLogEntries[entry] := true
+    }
+
+    telemetryLogEntries := Map()
+    for entry in [
+        "Number of Readings", "QPC Earliest Reading", "QPC Latest Reading", "QPC Pre Timestamp", "QPC Post Timestamp", "QPC Pre-Post Delta", "Tick Count Pre", "Computer Uptime in Seconds", "Session Uptime in Seconds", "Commit Total Bytes",
+        "Commit Limit Bytes", "Commit Peak Bytes", "Commit Used Percent", "Kernel Total Bytes", "Kernel Paged Bytes", "Kernel Nonpaged Bytes", "Physical Used Bytes", "Physical Total Bytes", "Physical Used Percent", "System Cache Bytes",
+        "System Handle Count", "System Process Count", "System Thread Count", "System Disk Free Bytes", "System Disk Windows Free Size", "Process Private Memory Bytes"
+    ] {
+        telemetryLogEntries[entry] := true
+    }
+
+    for rootFieldName in configuration {
+        if !rootContracts.Has(rootFieldName) {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root contains unrecognized entry " . rootFieldName . ".")
+        }
+    }
+
+    for rootFieldName, rootContract in rootContracts {
+        if !configuration.Has(rootFieldName) {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root missing " . rootFieldName . ".")
+        }
+
+        validation := ValidateValueAgainstContract(configuration[rootFieldName], rootContract)
+        if validation != "" {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root for " . rootFieldName . " " . validation)
+        }
+    }
+
+    for index, applicationWhitelist in configuration["Application Whitelist"] {
+        validation := ValidateValueAgainstContract(applicationWhitelist, applicationWhitelistItemContract)
+        if validation != "" {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root entry for Application Whitelist #" . index . " " . validation)
+        }
+    }
+
+    for index, applicationExecutableDirectoryCandidate in configuration["Application Executable Directory Candidates"] {
+        if Type(applicationExecutableDirectoryCandidate) != "Array" {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root entry for Application Executable Directory Candidate #" . index . " did not return the data type of Array.")
+        }
+
+        if applicationExecutableDirectoryCandidate.Length != 3 {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root entry for Application Executable Directory Candidate #" . index . " did not have the expected three elements.")
+        }
+
+        for elementIndex, candidateElement in candidateElementContracts {
+            validation := ValidateValueAgainstContract(applicationExecutableDirectoryCandidate[elementIndex], candidateElement["Contract"])
+            if validation != "" {
+                LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root entry for Application Executable Directory Candidate #" . index . " and " . candidateElement["Field Name"] . " " . validation)
+            }
+        }
+    }
+
+    for index, applicationBaseDirectory in configuration["Application Base Directories"] {
+        validation := ValidateValueAgainstContract(applicationBaseDirectory, applicationBaseDirectoryContract)
+        if validation != "" {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Root entry for Application Base Directory #" . index . " " . validation)
+        }
+    }
+
+    settings := configuration["Settings"]
+
+    for settingFieldName in settings {
+        if !settingContracts.Has(settingFieldName) {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Settings contains unrecognized entry " . settingFieldName . ".")
+        }
+    }
+
+    for settingFieldName, settingContract in settingContracts {
+        if !settings.Has(settingFieldName) {
+            if settingContract["Optional"] = "" {
+                LogOperationFailed(operationTrace, A_LineNumber, "Configuration Settings missing " . settingFieldName . ".")
+            }
+
+            continue
+        }
+
+        validation := ValidateValueAgainstContract(settings[settingFieldName], settingContract)
+        if validation != "" {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Settings entry for " . settingFieldName . " " . validation)
+        }
+    }
+
+    executionLog := configuration["Execution Log"]
+    for executionLogEntry in executionLog {
+        if !executionLogEntries.Has(executionLogEntry) {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Execution Log contains unrecognized entry " . executionLogEntry . ".")
+        }
+    }
+
+    for executionLogEntry in executionLogEntries {
+        if !executionLog.Has(executionLogEntry) {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Execution Log missing " . executionLogEntry . ".")
+        }
+
+        validation := ValidateValueAgainstContract(executionLog[executionLogEntry], booleanFlagContract)
+        if validation != "" {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Execution Log entry for " . executionLogEntry . " " . validation)
+        }
+
+        if !settings["Advanced Mode"] && executionLog[executionLogEntry] {
+            switch executionLogEntry {
+                case "Windows Installation Date", "Motherboard", "BIOS", "CPU", "Memory Size and Type", "System Disk", "System Disk Total Bytes", "System Disk Windows Total Size", "Display GPU", "Monitor":
+                    LogOperationFailed(operationTrace, A_LineNumber, "Configuration Execution Log doesn't allow " . executionLogEntry . " without enabling Advanced Mode.")
+            }
+        }
+    }
+
+    telemetryLog := configuration["Telemetry Log"]
+    for telemetryLogEntry in telemetryLog {
+        if !telemetryLogEntries.Has(telemetryLogEntry) {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Telemetry Log contains unrecognized entry " . telemetryLogEntry . ".")
+        }
+    }
+
+    for telemetryLogEntry in telemetryLogEntries {
+        if !telemetryLog.Has(telemetryLogEntry) {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Telemetry Log missing " . telemetryLogEntry . ".")
+        }
+
+        validation := ValidateValueAgainstContract(telemetryLog[telemetryLogEntry], booleanFlagContract)
+        if validation != "" {
+            LogOperationFailed(operationTrace, A_LineNumber, "Configuration Telemetry Log entry for " . telemetryLogEntry . " " . validation)
+        }
+    }
 }
 
 ; **************************** ;
@@ -2503,7 +2455,7 @@ SetMethodSetting(settingMethod, settingName, settingValue) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [settingMethod, settingName, settingValue], "Set Method Setting")
     overlayValue   := "Set Method Setting (" . settingMethod . ", " . settingName . ")"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     ConfigureMethodSetting(settingMethod, settingName, settingValue)
 
@@ -4511,6 +4463,38 @@ GetDriveSpaceSnapshot(driveLetter) {
     )
 
     return driveSpaceSnapshot
+}
+
+GetProcessPrivateMemoryBytes() {
+    static timingBuffer     := Buffer(24, 0)
+    static qpcPrePointer    := timingBuffer.Ptr
+    static timestampPointer := timingBuffer.Ptr + 8
+    static qpcPostPointer   := timingBuffer.Ptr + 16
+
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
+
+    static methodName := A_ThisFunc
+    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
+    }
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+
+    static structureSizeInBytes        := 80
+    static processMemoryCountersBuffer := Buffer(structureSizeInBytes, 0)
+
+    NumPut("UInt", structureSizeInBytes, processMemoryCountersBuffer, 0)
+
+    currentProcessHandle               := DllCall("Kernel32\GetCurrentProcess", "Ptr")
+    processMemoryRetrievedSuccessfully := DllCall("Kernel32\K32GetProcessMemoryInfo", "Ptr", currentProcessHandle, "Ptr", processMemoryCountersBuffer.Ptr, "UInt", structureSizeInBytes, "Int")
+    if !processMemoryRetrievedSuccessfully {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve process memory information. [Kernel32\K32GetProcessMemoryInfo, System Error Code: " . A_LastError . "]")
+    }
+
+    processPrivateMemoryBytes := NumGet(processMemoryCountersBuffer, 72, "UPtr")
+
+    return processPrivateMemoryBytes
 }
 
 GetSystemResourceSnapshot() {

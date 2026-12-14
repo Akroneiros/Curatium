@@ -21,7 +21,7 @@ ConvertImagesToBase64ImageLibrary(directoryPath) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath], "Convert Images to Base64 Image Library")
     overlayValue   := "Convert Images to Base64 Image Library (" . directoryPath . ")"
-    operationTrace := LogOperationBegan(operationTrace, overlayValue)
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     newLine       := system["Constants"]["New Line"]
     headerCatalog := "Image Library Data Reference|Counter Reference|Display Resolution|DPI Scale|Horizontal Range|Vertical Range" . newLine
@@ -171,7 +171,7 @@ CreateImagesFromCatalog(imageLibraryCatalogName) {
         RegisterMethod("imageCatalogName As String", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [imageLibraryCatalogName], "Create Images from Catalog")
-    operationTrace := LogOperationBegan(operationTrace)
+    operationTrace := LogOperationStart(operationTrace)
 
     global imageRegistry
 
@@ -203,7 +203,7 @@ CreateImagesFromCatalog(imageLibraryCatalogName) {
         imageLibraryCatalogEntries := ParseDelimitedRowsToArrayOfMaps(imageLibraryCatalogContent)
     }
 
-    variants          := system["Configuration"]["Image Variant Preset"].Clone()
+    variants          := system["Constants"]["Image Variant Preset"].Clone()
     displayResolution := system["Environment"]["Display Resolution Counter"] . ""
     dpiScale          := system["Environment"]["DPI Scale Counter"] . ""
 
@@ -476,39 +476,64 @@ GetImageDimensions(imagePath) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [imagePath])
 
-    static gdiPlusStartupInputSize := (A_PtrSize = 8) ? 24 : 16
-    static gdiPlusStartupInputBuffer := Buffer(gdiPlusStartupInputSize, 0)
-    NumPut("UInt", 1, gdiPlusStartupInputBuffer, 0)
-    NumPut("Ptr", 0, gdiPlusStartupInputBuffer, (A_PtrSize= 8 ) ? 8:4)
-    NumPut("UInt", 0, gdiPlusStartupInputBuffer, (A_PtrSize= 8 ) ? 16:8)
-    NumPut("UInt", 0, gdiPlusStartupInputBuffer, (A_PtrSize= 8 ) ? 20:12)
+    static gdiPlusModuleHandle          := 0
+    static gdiPlusStartupToken          := 0
+    static gdipLoadImageFromFilePointer := 0
+    static gdipGetImageWidthPointer     := 0
+    static gdipGetImageHeightPointer    := 0
+    static gdipDisposeImagePointer      := 0
+    static gdiplusShutdownPointer       := 0
 
-    static gdiPlusLoadLibrary := DllCall("LoadLibrary", "Str", "GdiPlus", "Ptr")
+    if !gdiPlusStartupToken {
+        if !gdiPlusModuleHandle {
+            gdiPlusModuleHandle := DllCall("Kernel32\LoadLibraryW", "Str", "gdiplus.dll", "Ptr")
+            if !gdiPlusModuleHandle {
+                LogOperationFailed(operationTrace, A_LineNumber, "Failed to load gdiplus.dll. [Kernel32\LoadLibraryW, System Error Code: " . A_LastError . "]")
+            }
 
-    gdiPlusStartupToken  := 0
-    gdiPlusStartupResult := DllCall("GdiPlus\GdiplusStartup", "Ptr*", &gdiPlusStartupToken, "Ptr", gdiPlusStartupInputBuffer.Ptr, "Ptr", 0, "UInt")
-    if gdiPlusStartupResult != 0 {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to initialize Windows GDI+. [GdiPlus\GdiplusStartup" . ", GDI+ Status Code: " . gdiPlusStartupResult . "]")
+            gdipLoadImageFromFilePointer := DllCall("Kernel32\GetProcAddress", "Ptr", gdiPlusModuleHandle, "AStr", "GdipLoadImageFromFile", "Ptr")
+            gdipGetImageWidthPointer     := DllCall("Kernel32\GetProcAddress", "Ptr", gdiPlusModuleHandle, "AStr", "GdipGetImageWidth", "Ptr")
+            gdipGetImageHeightPointer    := DllCall("Kernel32\GetProcAddress", "Ptr", gdiPlusModuleHandle, "AStr", "GdipGetImageHeight", "Ptr")
+            gdipDisposeImagePointer      := DllCall("Kernel32\GetProcAddress", "Ptr", gdiPlusModuleHandle, "AStr", "GdipDisposeImage", "Ptr")
+            gdiplusShutdownPointer       := DllCall("Kernel32\GetProcAddress", "Ptr", gdiPlusModuleHandle, "AStr", "GdiplusShutdown", "Ptr")
+        }
+
+        gdiPlusStartupInputBuffer := Buffer((A_PtrSize = 8) ? 24 : 16, 0)
+        NumPut("UInt", 1, gdiPlusStartupInputBuffer, 0)
+
+        gdiplusStartupPointer := DllCall("Kernel32\GetProcAddress", "Ptr", gdiPlusModuleHandle, "AStr", "GdiplusStartup", "Ptr")
+        gdiPlusStartupResult  := DllCall(gdiplusStartupPointer, "Ptr*", &gdiPlusStartupToken, "Ptr", gdiPlusStartupInputBuffer.Ptr, "Ptr", 0, "UInt")
+        if gdiPlusStartupResult != 0 {
+            gdiPlusStartupToken := 0
+
+            LogOperationFailed(operationTrace, A_LineNumber, "Failed to initialize Windows GDI+. [GdiPlus\GdiplusStartup, GDI+ Status Code: " . gdiPlusStartupResult . "]")
+        }
+
+        OnExit((*) => DllCall(gdiplusShutdownPointer, "UPtr", gdiPlusStartupToken, "UInt"))
     }
 
-    gdiPlusBitmapPointer := 0
-    gdiPlusCreateBitmapStatus := DllCall("GdiPlus\GdipCreateBitmapFromFile", "WStr", imagePath, "Ptr*", &gdiPlusBitmapPointer, "UInt")
-    if gdiPlusCreateBitmapStatus != 0 || !gdiPlusBitmapPointer {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to create a bitmap object based on the image. [GdiPlus\GdipCreateBitmapFromFile" . ", GDI+ Status Code: " . gdiPlusCreateBitmapStatus . "]")
+    gdiPlusImagePointer     := 0
+    gdiPlusLoadImageStatus  := DllCall(gdipLoadImageFromFilePointer, "Str", imagePath, "Ptr*", &gdiPlusImagePointer, "UInt")
+    if gdiPlusLoadImageStatus != 0 || !gdiPlusImagePointer {
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to load image object. [GdiPlus\GdipLoadImageFromFile, GDI+ Status Code: " . gdiPlusLoadImageStatus . "]")
     }
 
-    gdiPlusGetImageWidthStatus := DllCall("GdiPlus\GdipGetImageWidth", "Ptr", gdiPlusBitmapPointer, "UInt*", &imageWidthPixels := 0, "UInt")
+    imageWidthPixels           := 0
+    gdiPlusGetImageWidthStatus := DllCall(gdipGetImageWidthPointer, "Ptr", gdiPlusImagePointer, "UInt*", &imageWidthPixels, "UInt")
     if gdiPlusGetImageWidthStatus != 0 {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to get the width in pixels of the image. [GdiPlus\GdipGetImageWidth" . ", GDI+ Status Code: " . gdiPlusGetImageWidthStatus . "]")
+        DllCall(gdipDisposeImagePointer, "Ptr", gdiPlusImagePointer, "UInt")
+
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to get the width in pixels of the image. [GdiPlus\GdipGetImageWidth, GDI+ Status Code: " . gdiPlusGetImageWidthStatus . "]")
     }
 
-    gdiPlusGetImageHeightStatus := DllCall("GdiPlus\GdipGetImageHeight", "Ptr", gdiPlusBitmapPointer, "UInt*", &imageHeightPixels := 0, "UInt")
+    imageHeightPixels           := 0
+    gdiPlusGetImageHeightStatus := DllCall(gdipGetImageHeightPointer, "Ptr", gdiPlusImagePointer, "UInt*", &imageHeightPixels, "UInt")
     if gdiPlusGetImageHeightStatus != 0 {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to get the height in pixels of the image. [GdiPlus\GdipGetImageHeight" . ", GDI+ Status Code: " . gdiPlusGetImageHeightStatus . "]")
+        DllCall(gdipDisposeImagePointer, "Ptr", gdiPlusImagePointer, "UInt")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to get the height in pixels of the image. [GdiPlus\GdipGetImageHeight, GDI+ Status Code: " . gdiPlusGetImageHeightStatus . "]")
     }
 
-    DllCall("Gdiplus\GdipDisposeImage", "Ptr", gdiPlusBitmapPointer, "UInt")
-    DllCall("Gdiplus\GdiplusShutdown", "UPtr", gdiPlusStartupToken, "UInt")
+    DllCall(gdipDisposeImagePointer, "Ptr", gdiPlusImagePointer, "UInt")
 
     imageDimensions := imageWidthPixels . "x" . imageHeightPixels
 
