@@ -12,9 +12,11 @@ Option Compare Text
 Option Explicit
 
 Public logEngineIsActive As Boolean
-Public baseTickCount As Double
 Public depth As Long
+Public baseQpc As LongLong
+Public qpcFrequency As LongLong
 Public operationSequenceNumber As Long
+Public baseUtcTimestamp As String
 Public delimiter As String
 Public helperColumn As String
 Public formulaColumn As String
@@ -35,17 +37,19 @@ Public runStatusWorksheet As Worksheet
 Private Declare PtrSafe Function CloseHandle Lib "Kernel32" (ByVal objectHandle As LongPtr) As Long
 Private Declare PtrSafe Function CreateFileW Lib "Kernel32" (ByVal filenamePointer As LongPtr, ByVal desiredAccess As Long, ByVal shareMode As Long, _
     ByVal securityAttributesPointer As LongPtr, ByVal creationDisposition As Long, ByVal flagsAndAttributes As Long, ByVal templateFileHandle As LongPtr) As LongPtr
-Private Declare PtrSafe Function GetFileSizeEx Lib "Kernel32" (ByVal fileHandle As LongPtr, ByRef fileSize As Currency) As Long
-Private Declare PtrSafe Function GetTickCount64 Lib "Kernel32" () As Currency
-Private Declare PtrSafe Function QueryPerformanceCounter Lib "Kernel32" (ByRef queryPerformanceCounterValue As Currency) As Long
-Private Declare PtrSafe Sub GetSystemTime Lib "Kernel32" (ByRef systemTime As SystemTimeStructure)
+Private Declare PtrSafe Function FileTimeToSystemTime Lib "Kernel32" (ByRef fileTimeValue As LongLong, ByRef systemTime As SystemTimeStructure) As Long
+Private Declare PtrSafe Function GetFileSizeEx Lib "Kernel32" (ByVal fileHandle As LongPtr, ByRef fileSize As LongLong) As Long
+Private Declare PtrSafe Function GetTickCount64 Lib "Kernel32" () As LongLong
+Private Declare PtrSafe Function QueryPerformanceCounter Lib "Kernel32" (ByRef queryPerformanceCounterValue As LongLong) As Long
+Private Declare PtrSafe Function QueryPerformanceFrequency Lib "Kernel32" (ByRef frequencyValue As LongLong) As Long
+Private Declare PtrSafe Sub GetSystemTimePreciseAsFileTime Lib "Kernel32" (ByRef preciseFileTimeValue As LongLong)
 Private Declare PtrSafe Sub Sleep Lib "Kernel32" (ByVal millisecondsToPause As Long)
 
-Private Type LogEntry
+Private Type OperationTrace
     operationSequenceNumber As Long
     methodName As String
     arguments As String
-	tickCount As Double
+    qpcDelta As LongLong
 End Type
 
 Private Type SystemTimeStructure

@@ -3,10 +3,10 @@
 ' ************ '
 
 Sub ApplyFormulaToCellOnWorksheet(ByVal formulaToApply As String, ByVal useLocalFormula As Boolean, ByVal cellColumnLetter As String, ByVal cellRowNumber As Long, ByVal worksheetName As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "ApplyFormulaToCellOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -19,7 +19,7 @@ Sub ApplyFormulaToCellOnWorksheet(ByVal formulaToApply As String, ByVal useLocal
     Call ValidateNumeric(Array(cellRowNumber), "Long", Array(CLng(1)), Array(CLng(1048576)), "cellRowNumber", validation)
     Call ValidateWorksheet(worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & formulaToApply & """" & ", " & IIf(useLocalFormula, "TRUE", "FALSE") & ", " & """" & cellColumnLetter & """" & ", " & cellRowNumber & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & formulaToApply & """" & ", " & IIf(useLocalFormula, "TRUE", "FALSE") & ", " & """" & cellColumnLetter & """" & ", " & cellRowNumber & ", " & """" & worksheetName & """", validation)
 
     Dim settings As Object
     Dim worksheet As Worksheet
@@ -32,7 +32,7 @@ Sub ApplyFormulaToCellOnWorksheet(ByVal formulaToApply As String, ByVal useLocal
     Set cellRange = worksheet.Cells(cellRowNumber, cellColumnNumber)
 
     If CellStyleExists("Formula") = False Then
-        Call LogConclusion("Failed", logConclusionData, "Cell style Formula not found.")
+        Call LogFailed(operationTrace, "Cell style Formula not found.")
     End If
 
     cellRange.Style = "Formula"
@@ -53,17 +53,17 @@ Sub ApplyFormulaToCellOnWorksheet(ByVal formulaToApply As String, ByVal useLocal
         cellRange.Value = cellRange.Value
     End If
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
     Exit Sub
 ApplyFormulaToCellOnWorksheetError:
-    Call LogConclusion("Failed", logConclusionData, "Error " & Err.Number & ": " & Err.Description)
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 Sub ApplyFormulaToColumnOnWorksheet(ByVal formulaToApply As String, ByVal useLocalFormula As Boolean, ByVal columnName As String, ByVal worksheetName As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "ApplyFormulaToColumnOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -75,7 +75,7 @@ Sub ApplyFormulaToColumnOnWorksheet(ByVal formulaToApply As String, ByVal useLoc
     Dim validation As String
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & formulaToApply & """" & ", " & IIf(useLocalFormula, "TRUE", "FALSE") & ", " & """" & columnName & """" & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & formulaToApply & """" & ", " & IIf(useLocalFormula, "TRUE", "FALSE") & ", " & """" & columnName & """" & ", " & """" & worksheetName & """", validation)
 
     Dim settings As Object
     Dim worksheet As Worksheet
@@ -84,7 +84,7 @@ Sub ApplyFormulaToColumnOnWorksheet(ByVal formulaToApply As String, ByVal useLoc
     Dim columnDataRange As Range
 
     If CellStyleExists("Formula") = False Then
-        Call LogConclusion("Failed", logConclusionData, "Cell style Formula not found.")
+        Call LogFailed(operationTrace, "Cell style Formula not found.")
     End If
 
     Set settings = methodRegistry(methodName)("Settings")
@@ -92,7 +92,7 @@ Sub ApplyFormulaToColumnOnWorksheet(ByVal formulaToApply As String, ByVal useLoc
     lastUsedRowNumber = LastUsedRowNumberOnWorksheet(worksheetName)
 
     If lastUsedRowNumber = 1 Then
-        Call LogConclusion("Failed", logConclusionData, "No data available in worksheet.")
+        Call LogFailed(operationTrace, "No data available in worksheet.")
     End If
 
     columnLetter = FindColumnLetterOnWorksheet(columnName, worksheetName)
@@ -115,17 +115,17 @@ Sub ApplyFormulaToColumnOnWorksheet(ByVal formulaToApply As String, ByVal useLoc
         columnDataRange.Value = columnDataRange.Value
     End If
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
     Exit Sub
 ApplyFormulaToColumnOnWorksheetError:
-    Call LogConclusion("Failed", logConclusionData, "Error " & Err.Number & ": " & Err.Description)
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 Sub FindAndReplaceInColumnOnWorksheet(ByVal findValue As String, ByVal replaceValue As String, ByVal columnName As String, ByVal worksheetName As String, Optional ByVal exactMatch As Boolean) ' Repeat Support: columnName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "FindAndReplaceInColumnOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim columnNames As Variant
     Dim columnNamesHasMultipleValues As Boolean
@@ -141,7 +141,7 @@ Sub FindAndReplaceInColumnOnWorksheet(ByVal findValue As String, ByVal replaceVa
             Call RegisterMethod("ByVal findValue As String, ByVal replaceValue As String, ByVal columnNames As String, ByVal worksheetName As String, ByVal exactMatch As Boolean", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, """" & findValue & """" & ", " & """" & replaceValue & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """" & ", " & IIf(exactMatch, "TRUE", "FALSE"))
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & findValue & """" & ", " & """" & replaceValue & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """" & ", " & IIf(exactMatch, "TRUE", "FALSE"))
 
         Dim columnNameIndex As Long
 
@@ -151,7 +151,7 @@ Sub FindAndReplaceInColumnOnWorksheet(ByVal findValue As String, ByVal replaceVa
             Call FindAndReplaceInColumnOnWorksheet(findValue, replaceValue, columnName, worksheetName, exactMatch)
         Next columnNameIndex
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -167,7 +167,7 @@ Sub FindAndReplaceInColumnOnWorksheet(ByVal findValue As String, ByVal replaceVa
     Dim validation As String
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & findValue & """" & ", " & """" & replaceValue & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """" & ", " & IIf(exactMatch, "TRUE", "FALSE"), validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & findValue & """" & ", " & """" & replaceValue & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """" & ", " & IIf(exactMatch, "TRUE", "FALSE"), validation)
 
     Dim worksheet As Worksheet
     Dim columnLetter As String
@@ -186,14 +186,14 @@ Sub FindAndReplaceInColumnOnWorksheet(ByVal findValue As String, ByVal replaceVa
 
     Call columnDataRange.Replace(What:=findValue, Replacement:=replaceValue, LookAt:=lookAtMode, SearchOrder:=xlByRows, MatchCase:=False, MatchByte:=False, SearchFormat:=False, ReplaceFormat:=False)
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 Sub MoveColumnBesideColumnOnWorksheet(ByVal sourceColumnName As String, ByVal sideToInsertOn As String, ByVal anchorColumnName As String, ByVal worksheetName As String) ' Repeat Support: sourceColumnName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "MoveColumnBesideColumnOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim sourceColumnNames As Variant
     Dim sourceColumnNamesHasMultipleValues As Boolean
@@ -209,7 +209,7 @@ Sub MoveColumnBesideColumnOnWorksheet(ByVal sourceColumnName As String, ByVal si
             Call RegisterMethod("ByVal sourceColumnNames As String, ByVal sideToInsertOn As String, ByVal anchorColumnName As String, ByVal worksheetName As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, """" & sourceColumnName & """" & ", " & """" & sideToInsertOn & """" & ", " & """" & anchorColumnName & """" & ", " & """" & worksheetName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & sourceColumnName & """" & ", " & """" & sideToInsertOn & """" & ", " & """" & anchorColumnName & """" & ", " & """" & worksheetName & """")
 
         Dim sourceColumnNameIndex As Long
 
@@ -219,7 +219,7 @@ Sub MoveColumnBesideColumnOnWorksheet(ByVal sourceColumnName As String, ByVal si
             Call MoveColumnBesideColumnOnWorksheet(sourceColumnName, sideToInsertOn, anchorColumnName, worksheetName)
         Next sourceColumnNameIndex
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -237,7 +237,7 @@ Sub MoveColumnBesideColumnOnWorksheet(ByVal sourceColumnName As String, ByVal si
     Call ValidateWhitelist(sideToInsertOn, "sideToInsertOn", Array("Left", "Right"), validation)
     Call ValidateColumnOnWorksheet(anchorColumnName, "anchorColumnName", worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & sourceColumnName & """" & ", " & """" & sideToInsertOn & """" & ", " & """" & anchorColumnName & """" & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & sourceColumnName & """" & ", " & """" & sideToInsertOn & """" & ", " & """" & anchorColumnName & """" & ", " & """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
     Dim sourceColumnLetter As String
@@ -246,7 +246,9 @@ Sub MoveColumnBesideColumnOnWorksheet(ByVal sourceColumnName As String, ByVal si
     Dim anchorColumnNumber As Long
     Dim lastColumnLetter As String
     Dim numberOfColumnsInUse As Long
-    Dim worksheetVisibility As Long
+    Dim targetColumnNumber As Long
+    Dim resultingSourceColumnNumber As Long
+    Dim worksheetIsVisible As Boolean
 
     Set worksheet = mainWorkbook.Worksheets(worksheetName)
     sourceColumnLetter = FindColumnLetterOnWorksheet(sourceColumnName, worksheetName)
@@ -257,50 +259,47 @@ Sub MoveColumnBesideColumnOnWorksheet(ByVal sourceColumnName As String, ByVal si
     numberOfColumnsInUse = ConvertColumnLetterToColumnNumber(lastColumnLetter)
 
     If numberOfColumnsInUse = 1 Then
-        Call LogConclusion("Failed", logConclusionData, "Only one column available, unable to move it relative to anything else.")
+        Call LogFailed(operationTrace, "Only one column available, unable to move it relative to anything else.")
     End If
 
     If sourceColumnLetter = anchorColumnLetter Then
-        Call LogConclusion("Failed", logConclusionData, "Source column and anchor column are the same column.")
+        Call LogFailed(operationTrace, "Source column and anchor column are the same column.")
     End If
 
     If (sideToInsertOn = "Left" And sourceColumnNumber = anchorColumnNumber - 1) Or (sideToInsertOn = "Right" And sourceColumnNumber = anchorColumnNumber + 1) Then
-        Call LogConclusion("Skipped", logConclusionData)
+        Call LogSkipped(operationTrace)
 
         Exit Sub
     End If
 
-    Select Case worksheet.Visible
-        Case xlSheetHidden, xlSheetVeryHidden
-            worksheetVisibility = worksheet.Visible
-        Case Else
-            worksheetVisibility = -1
-    End Select
-
-    If worksheetVisibility <> -1 Then
-        worksheet.Visible = xlSheetVisible
+    worksheetIsVisible = (worksheet.Visible = xlSheetVisible)
+    If worksheetIsVisible = True And mainWorkbook.ActiveSheet.Name <> worksheetName Then
+        worksheet.Select
     End If
 
-    worksheet.Select
-
-    On Error GoTo MoveColumnBesideColumnOnWorksheetError
-    Call worksheet.Columns(sourceColumnLetter).Select
-    Call Selection.Cut
-    On Error GoTo 0
-
+    targetColumnNumber = anchorColumnNumber
     If sideToInsertOn = "Right" Then
-        anchorColumnNumber = anchorColumnNumber + 1
-        anchorColumnLetter = ConvertColumnNumberToColumnLetter(anchorColumnNumber)
+        targetColumnNumber = targetColumnNumber + 1
     End If
 
     On Error GoTo MoveColumnBesideColumnOnWorksheetError
-    Call worksheet.Columns(anchorColumnLetter).Select
-    Call Selection.Insert(Shift:=xlToRight)
-    Call worksheet.Range("A1").Select
+    Call worksheet.Columns(sourceColumnNumber).Cut
+    If worksheetIsVisible = True Then
+        Call worksheet.Columns(targetColumnNumber).Select
+    End If
+    Call worksheet.Columns(targetColumnNumber).Insert(Shift:=xlToRight)
+    If worksheetIsVisible = True Then
+        Call worksheet.Range("A1").Select
+    End If
     On Error GoTo 0
 
-    sourceColumnLetter = FindColumnLetterOnWorksheet(sourceColumnName, worksheetName)
-    If sourceColumnLetter = lastColumnLetter Or sourceColumnLetter = "A" Then
+    If sourceColumnNumber < targetColumnNumber Then
+        resultingSourceColumnNumber = targetColumnNumber - 1
+    Else
+        resultingSourceColumnNumber = targetColumnNumber
+    End If
+
+    If resultingSourceColumnNumber = numberOfColumnsInUse Or resultingSourceColumnNumber = 1 Then
         If worksheet.AutoFilterMode = True Then
             worksheet.AutoFilterMode = False
 
@@ -308,21 +307,17 @@ Sub MoveColumnBesideColumnOnWorksheet(ByVal sourceColumnName As String, ByVal si
         End If
     End If
 
-    If worksheetVisibility <> -1 Then
-        worksheet.Visible = worksheetVisibility
-    End If
-
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
     Exit Sub
 MoveColumnBesideColumnOnWorksheetError:
-    Call LogConclusion("Failed", logConclusionData, "Error " & Err.Number & ": " & Err.Description)
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 Sub MoveWorksheetToEnd(ByVal worksheetName As String) ' Repeat Support: worksheetName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "MoveWorksheetToEnd"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
@@ -338,7 +333,7 @@ Sub MoveWorksheetToEnd(ByVal worksheetName As String) ' Repeat Support: workshee
             Call RegisterMethod("ByVal worksheetNames As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, """" & worksheetName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & worksheetName & """")
 
         Dim worksheetNameIndex As Long
 
@@ -348,7 +343,7 @@ Sub MoveWorksheetToEnd(ByVal worksheetName As String) ' Repeat Support: workshee
             Call MoveWorksheetToEnd(worksheetName)
         Next worksheetNameIndex
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -364,38 +359,37 @@ Sub MoveWorksheetToEnd(ByVal worksheetName As String) ' Repeat Support: workshee
     Dim validation As String
     Call ValidateWorksheet(worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
-    Dim worksheetVisibility As Long
+    Dim worksheetVisibility As XlSheetVisibility
 
     Set worksheet = mainWorkbook.Worksheets(worksheetName)
+    worksheetVisibility = worksheet.Visible
 
-    Select Case worksheet.Visible
-        Case xlSheetHidden, xlSheetVeryHidden
-            worksheetVisibility = worksheet.Visible
-        Case Else
-            worksheetVisibility = -1
-    End Select
-
-    If worksheetVisibility <> -1 Then
+    On Error GoTo MoveWorksheetToEndError
+    If worksheetVisibility <> xlSheetVisible Then
         worksheet.Visible = xlSheetVisible
     End If
 
-    worksheet.Move After:=Sheets(Worksheets.Count)
+    Call worksheet.Move(After:=mainWorkbook.Sheets(mainWorkbook.Sheets.Count))
 
-    If worksheetVisibility <> -1 Then
+    If worksheetVisibility <> xlSheetVisible Then
         worksheet.Visible = worksheetVisibility
     End If
+    On Error GoTo 0
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
+    Exit Sub
+MoveWorksheetToEndError:
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 Sub RenameWorksheet(ByVal currentWorksheetName As String, ByVal newWorksheetName As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "RenameWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -406,7 +400,7 @@ Sub RenameWorksheet(ByVal currentWorksheetName As String, ByVal newWorksheetName
     Call ValidateWorksheet(currentWorksheetName, "currentWorksheetName", validation)
     Call ValidateWorksheet(newWorksheetName, "newWorksheetName", validation, True)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & currentWorksheetName & """" & ", " & """" & newWorksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & currentWorksheetName & """" & ", " & """" & newWorksheetName & """", validation)
 
     Dim currentWorksheet As Worksheet
 
@@ -416,17 +410,17 @@ Sub RenameWorksheet(ByVal currentWorksheetName As String, ByVal newWorksheetName
     currentWorksheet.Name = newWorksheetName
     On Error GoTo 0
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
     Exit Sub
 RenameWorksheetError:
-    Call LogConclusion("Failed", logConclusionData, "Error " & Err.Number & ": " & Err.Description)
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 Sub SetHeaderOnColumnOnWorksheet(ByVal columnHeader As String, ByVal columnName As String, ByVal worksheetName As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "SetHeaderOnColumnOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -437,7 +431,7 @@ Sub SetHeaderOnColumnOnWorksheet(ByVal columnHeader As String, ByVal columnName 
     Call ValidateColumnOnWorksheet(columnHeader, "columnHeader", worksheetName, "worksheetName", validation, True)
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & columnHeader & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & columnHeader & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
     Dim columnLetter As String
@@ -447,32 +441,32 @@ Sub SetHeaderOnColumnOnWorksheet(ByVal columnHeader As String, ByVal columnName 
 
     worksheet.Range(columnLetter & "1").Value = columnHeader
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 Sub SetMethodSetting(ByVal settingMethod As String, ByVal settingName As String, ByVal settingValue As Long)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "SetMethodSetting"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
         Call RegisterMethod("ByVal settingMethod As String, ByVal settingName As String, ByVal settingValue As Long", methodName, "Alteration")
     End If
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & settingMethod & """" & ", " & """" & settingName & """" & ", " & settingValue)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & settingMethod & """" & ", " & """" & settingName & """" & ", " & settingValue)
 
     Call ConfigureMethodSetting(settingMethod, settingName, settingValue)
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 Sub SetVisibilityOfWorksheet(ByVal visibilityState As String, ByVal worksheetName As String) ' Repeat Support: worksheetName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "SetVisibilityOfWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
@@ -488,7 +482,7 @@ Sub SetVisibilityOfWorksheet(ByVal visibilityState As String, ByVal worksheetNam
             Call RegisterMethod("ByVal visibilityState As String, ByVal worksheetNames As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, """" & visibilityState & """" & ", " & """" & worksheetName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & visibilityState & """" & ", " & """" & worksheetName & """")
 
         Dim worksheetNameIndex As Long
 
@@ -498,7 +492,7 @@ Sub SetVisibilityOfWorksheet(ByVal visibilityState As String, ByVal worksheetNam
             Call SetVisibilityOfWorksheet(visibilityState, worksheetName)
         Next worksheetNameIndex
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -515,7 +509,7 @@ Sub SetVisibilityOfWorksheet(ByVal visibilityState As String, ByVal worksheetNam
     Call ValidateWhitelist(visibilityState, "visibilityState", Array("Hidden", "Very Hidden", "Visible"), validation)
     Call ValidateWorksheet(worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & visibilityState & """" & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & visibilityState & """" & ", " & """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
     Dim alreadyMatchesRequestedVisibility As Boolean
@@ -534,7 +528,7 @@ Sub SetVisibilityOfWorksheet(ByVal visibilityState As String, ByVal worksheetNam
     End Select
 
     If alreadyMatchesRequestedVisibility = True Then
-        Call LogConclusion("Skipped", logConclusionData)
+        Call LogSkipped(operationTrace)
         Exit Sub
     End If
 
@@ -546,7 +540,7 @@ Sub SetVisibilityOfWorksheet(ByVal visibilityState As String, ByVal worksheetNam
         Next currentSheet
 
         If worksheet.Visible = xlSheetVisible And visibleSheetCount = 1 Then
-            Call LogConclusion("Failed", logConclusionData, "A workbook must contain at least one visible sheet.")
+            Call LogFailed(operationTrace, "A workbook must contain at least one visible sheet.")
         End If
     End If
 
@@ -559,14 +553,14 @@ Sub SetVisibilityOfWorksheet(ByVal visibilityState As String, ByVal worksheetNam
             worksheet.Visible = xlSheetVisible
     End Select
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 Sub SetWidthOnColumnOnWorksheet(ByVal columnWidth As Double, ByVal columnName As String, ByVal worksheetName As String) ' Repeat Support: worksheetName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "SetWidthOnColumnOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
@@ -582,7 +576,7 @@ Sub SetWidthOnColumnOnWorksheet(ByVal columnWidth As Double, ByVal columnName As
             Call RegisterMethod("ByVal columnWidth As Double, ByVal columnName As String, ByVal worksheetNames As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, columnWidth & ", " & """" & columnName & """" & ", " & """" & worksheetName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, columnWidth & ", " & """" & columnName & """" & ", " & """" & worksheetName & """")
 
         Dim worksheetNameIndex As Long
 
@@ -592,7 +586,7 @@ Sub SetWidthOnColumnOnWorksheet(ByVal columnWidth As Double, ByVal columnName As
             Call SetWidthOnColumnOnWorksheet(columnWidth, columnName, worksheetName)
         Next worksheetNameIndex
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -609,7 +603,7 @@ Sub SetWidthOnColumnOnWorksheet(ByVal columnWidth As Double, ByVal columnName As
     Call ValidateNumeric(Array(columnWidth), "Double", Array(CDbl(0)), Array(CDbl(255)), "columnWidth", validation)
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, columnWidth & ", " & """" & columnName & """" & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, columnWidth & ", " & """" & columnName & """" & ", " & """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
     Dim columnLetter As String
@@ -621,17 +615,17 @@ Sub SetWidthOnColumnOnWorksheet(ByVal columnWidth As Double, ByVal columnName As
     worksheet.Columns(columnLetter).ColumnWidth = columnWidth
     On Error GoTo 0
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
     Exit Sub
 SetWidthOnColumnOnWorksheetError:
-    Call LogConclusion("Failed", logConclusionData, "Error " & Err.Number & ": " & Err.Description)
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 Sub SortColumnByOrderOnWorksheet(ByVal columnName As String, ByVal sortOrder As String, ByVal worksheetName As String) ' Repeat Support: columnName, worksheetName, columnName + worksheetName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "SortColumnByOrderOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim columnNames As Variant
     Dim worksheetNames As Variant
@@ -654,7 +648,7 @@ Sub SortColumnByOrderOnWorksheet(ByVal columnName As String, ByVal sortOrder As 
             Call RegisterMethod("ByVal columnNames As String, ByVal sortOrder As String, ByVal worksheetNames As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, """" & columnName & """" & ", " & """" & sortOrder & """" & ", " & """" & worksheetName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & columnName & """" & ", " & """" & sortOrder & """" & ", " & """" & worksheetName & """")
 
         Dim columnNameIndex As Long
         Dim worksheetNameIndex As Long
@@ -682,7 +676,7 @@ Sub SortColumnByOrderOnWorksheet(ByVal columnName As String, ByVal sortOrder As 
             Next worksheetNameIndex
         End If
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -703,7 +697,7 @@ Sub SortColumnByOrderOnWorksheet(ByVal columnName As String, ByVal sortOrder As 
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
     Call ValidateWhitelist(sortOrder, "sortOrder", Array("Ascending", "Descending"), validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & columnName & """" & ", " & """" & sortOrder & """" & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & columnName & """" & ", " & """" & sortOrder & """" & ", " & """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
     Dim columnLetter As String
@@ -725,17 +719,17 @@ Sub SortColumnByOrderOnWorksheet(ByVal columnName As String, ByVal sortOrder As 
     Call sortRange.Sort(Key1:=keyRange, Order1:=sortXlOrder, Header:=xlNo)
     On Error GoTo 0
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
     Exit Sub
 SortColumnByOrderOnWorksheetError:
-    Call LogConclusion("Failed", logConclusionData, "Error " & Err.Number & ": " & Err.Description)
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 Sub SplitDelimitedTextOnWorksheet(ByVal columnDelimiter As String, ByVal worksheetName As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "SplitDelimitedTextOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -746,190 +740,208 @@ Sub SplitDelimitedTextOnWorksheet(ByVal columnDelimiter As String, ByVal workshe
     Call ValidateRequiredText(columnDelimiter, "columnDelimiter", validation, 1, 1)
     Call ValidateWorksheet(worksheetName, "worksheetName", validation, False)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & columnDelimiter & """" & ", " & """" & worksheetName & """" & ", 0", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & columnDelimiter & """" & ", " & """" & worksheetName & """" & ", 0", validation)
 
     Dim worksheet As Worksheet
     Dim lastUsedRowNumber As Long
     Dim sourceRange As Range
     Dim sourceValues As Variant
     Dim textQualifier As String
+    Dim doubleTextQualifier As String
+    Dim rowCount As Long
     Dim lineIndex As Long
     Dim lineText As String
-    Dim maximumDelimiterCount As Long
-    Dim sourceContainsQualifier As Boolean
-    Dim delimiterCount As Long
-    Dim columnCount As Long
-    Dim columnIndex As Long
-    Dim parsedValues As Variant
-    Dim lineParts As Variant
     Dim lineLength As Long
+    Dim parsedRows() As Variant
+    Dim rowFieldCounts() As Long
+    Dim maximumColumnCount As Long
+    Dim lineParts() As String
+    Dim fieldCount As Long
+    Dim parsedValues As Variant
+    Dim columnIndex As Long
     Dim destinationRange As Range
 
     Set worksheet = mainWorkbook.Worksheets(worksheetName)
 
-    If worksheet.Range("A1").Value = "" Then
-        Call LogConclusion("Failed", logConclusionData, "No text to split found.")
+    If worksheet.Range("A1").value = "" Then
+        Call LogFailed(operationTrace, "No text to split found.")
     End If
 
     lastUsedRowNumber = LastUsedRowNumberOnWorksheet(worksheetName)
 
     Set sourceRange = worksheet.Range(worksheet.Cells(1, 1), worksheet.Cells(lastUsedRowNumber, 1))
-    sourceValues = sourceRange.Value
+    sourceValues = sourceRange.value
 
     textQualifier = """"
+    doubleTextQualifier = """"""
 
     If IsArray(sourceValues) = False Then
         ReDim sourceValues(1 To 1, 1 To 1)
-        sourceValues(1, 1) = sourceRange.Value
+        sourceValues(1, 1) = sourceRange.value
     End If
 
-    maximumDelimiterCount = 0
-    sourceContainsQualifier = False
-    For lineIndex = 1 To UBound(sourceValues, 1)
+    rowCount = UBound(sourceValues, 1)
+    ReDim parsedRows(1 To rowCount)
+    ReDim rowFieldCounts(1 To rowCount)
+    maximumColumnCount = 1
+
+    Dim characterIndex As Long
+    Dim scanIndex As Long
+    Dim nextQuoteIndex As Long
+    Dim nextCharacter As String
+    Dim qualifierCloseIndex As Long
+    Dim delimiterPosition As Long
+    Dim innerText As String
+    Dim currentField As String
+    Dim usedQuotedField As Boolean
+    Dim lineFields() As String
+    Dim fieldCapacity As Long
+    Dim currentFieldCount As Long
+
+    For lineIndex = 1 To rowCount
         lineText = CStr(sourceValues(lineIndex, 1) & "")
+        lineLength = Len(lineText)
 
-        If InStr(1, lineText, textQualifier, vbBinaryCompare) > 0 Then
-            sourceContainsQualifier = True
-            Exit For
-        End If
+        If lineLength = 0 Then
+            ReDim lineFields(0 To 0)
+            lineFields(0) = ""
+            parsedRows(lineIndex) = lineFields
+            rowFieldCounts(lineIndex) = 1
+        ElseIf InStr(1, lineText, textQualifier, vbBinaryCompare) = 0 Then
+            lineParts = Split(lineText, columnDelimiter, -1, vbBinaryCompare)
+            fieldCount = UBound(lineParts) - LBound(lineParts) + 1
+            parsedRows(lineIndex) = lineParts
+            rowFieldCounts(lineIndex) = fieldCount
+            If fieldCount > maximumColumnCount Then
+                maximumColumnCount = fieldCount
+            End If
+        Else
+            fieldCapacity = maximumColumnCount
+            If fieldCapacity < 8 Then
+                fieldCapacity = 8
+            End If
+            ReDim lineFields(0 To fieldCapacity - 1)
+            currentFieldCount = 0
 
-        delimiterCount = Len(lineText) - Len(Replace(lineText, columnDelimiter, vbNullString))
+            characterIndex = 1
+            Do While characterIndex <= lineLength
+                usedQuotedField = False
+                qualifierCloseIndex = 0
 
-        If delimiterCount > maximumDelimiterCount Then maximumDelimiterCount = delimiterCount
-    Next lineIndex
-
-    If sourceContainsQualifier = False Then
-        columnCount = maximumDelimiterCount + 1
-
-        ReDim parsedValues(1 To UBound(sourceValues, 1), 1 To columnCount)
-        For lineIndex = 1 To UBound(sourceValues, 1)
-            lineText = CStr(sourceValues(lineIndex, 1) & "")
-            lineParts = Split(lineText, columnDelimiter)
-
-            For columnIndex = LBound(lineParts) To UBound(lineParts)
-                parsedValues(lineIndex, columnIndex + 1) = lineParts(columnIndex)
-            Next columnIndex
-        Next lineIndex
-    Else
-        Dim characterIndex As Long
-        Dim scanIndex As Long
-        Dim nextCharacter As String
-        Dim qualifierCloseIndex As Long
-        Dim innerText As String
-        Dim currentField As String
-        Dim usedQuotedField As Boolean
-        Dim lineFields As Collection
-        Dim parsedRows As Collection
-        Dim fieldCount As Long
-        Dim maximumFieldCount As Long
-        Dim fieldIndex As Long
-
-        Set parsedRows = New Collection
-        maximumFieldCount = 1
-
-        For lineIndex = 1 To UBound(sourceValues, 1)
-            lineText = CStr(sourceValues(lineIndex, 1) & "")
-            lineLength = Len(lineText)
-            Set lineFields = New Collection
-
-            If lineLength = 0 Then
-                Call lineFields.Add("")
-            Else
-                characterIndex = 1
-                Do While characterIndex <= lineLength
-                    usedQuotedField = False
-                    qualifierCloseIndex = 0
-
-                    If Mid$(lineText, characterIndex, 1) = textQualifier Then
-                        scanIndex = characterIndex + 1
-                        Do While scanIndex <= lineLength
-                            If Mid$(lineText, scanIndex, 1) = textQualifier Then
-                                If scanIndex < lineLength Then
-                                    nextCharacter = Mid$(lineText, scanIndex + 1, 1)
-                                    If nextCharacter = textQualifier Then
-                                        scanIndex = scanIndex + 2
-                                    ElseIf nextCharacter = columnDelimiter Then
-                                        qualifierCloseIndex = scanIndex
-                                        Exit Do
-                                    Else
-                                        scanIndex = scanIndex + 1
-                                    End If
-                                Else
-                                    qualifierCloseIndex = scanIndex
-                                    Exit Do
-                                End If
-                            Else
-                                scanIndex = scanIndex + 1
-                            End If
-                        Loop
-                    End If
-
-                    If qualifierCloseIndex > 0 Then
-                        innerText = Mid$(lineText, characterIndex + 1, qualifierCloseIndex - characterIndex - 1)
-                        If InStr(1, innerText, columnDelimiter, vbBinaryCompare) > 0 Then
-                            currentField = Replace(innerText, textQualifier & textQualifier, textQualifier)
-                        Else
-                            currentField = Mid$(lineText, characterIndex, qualifierCloseIndex - characterIndex + 1)
+                If Mid$(lineText, characterIndex, 1) = textQualifier Then
+                    scanIndex = characterIndex + 1
+                    Do While scanIndex <= lineLength
+                        nextQuoteIndex = InStr(scanIndex, lineText, textQualifier, vbBinaryCompare)
+                        If nextQuoteIndex = 0 Then
+                            Exit Do
                         End If
 
-                        Call lineFields.Add(currentField)
-                        characterIndex = qualifierCloseIndex + 1
-                        usedQuotedField = True
-
-                        If characterIndex <= lineLength Then
-                            If Mid$(lineText, characterIndex, 1) = columnDelimiter Then
-                                characterIndex = characterIndex + 1
-                                If characterIndex > lineLength Then
-                                    Call lineFields.Add("")
-                                End If
-                            End If
-                        End If
-                    End If
-
-                    If usedQuotedField = False Then
-                        currentField = ""
-                        Do While characterIndex <= lineLength
-                            If Mid$(lineText, characterIndex, 1) = columnDelimiter Then
-                                Call lineFields.Add(currentField)
-                                characterIndex = characterIndex + 1
-                                If characterIndex > lineLength Then
-                                    Call lineFields.Add("")
-                                End If
+                        If nextQuoteIndex < lineLength Then
+                            nextCharacter = Mid$(lineText, nextQuoteIndex + 1, 1)
+                            If nextCharacter = textQualifier Then
+                                scanIndex = nextQuoteIndex + 2
+                            ElseIf StrComp(nextCharacter, columnDelimiter, vbBinaryCompare) = 0 Then
+                                qualifierCloseIndex = nextQuoteIndex
                                 Exit Do
+                            Else
+                                scanIndex = nextQuoteIndex + 1
                             End If
+                        Else
+                            qualifierCloseIndex = nextQuoteIndex
+                            Exit Do
+                        End If
+                    Loop
+                End If
 
-                            currentField = currentField & Mid$(lineText, characterIndex, 1)
+                If qualifierCloseIndex > 0 Then
+                    innerText = Mid$(lineText, characterIndex + 1, qualifierCloseIndex - characterIndex - 1)
+                    If InStr(1, innerText, columnDelimiter, vbBinaryCompare) > 0 Then
+                        currentField = Replace(innerText, doubleTextQualifier, textQualifier, 1, -1, vbBinaryCompare)
+                    Else
+                        currentField = Mid$(lineText, characterIndex, qualifierCloseIndex - characterIndex + 1)
+                    End If
+
+                    If currentFieldCount >= fieldCapacity Then
+                        fieldCapacity = fieldCapacity * 2
+                        ReDim Preserve lineFields(0 To fieldCapacity - 1)
+                    End If
+                    lineFields(currentFieldCount) = currentField
+                    currentFieldCount = currentFieldCount + 1
+
+                    characterIndex = qualifierCloseIndex + 1
+                    usedQuotedField = True
+
+                    If characterIndex <= lineLength Then
+                        If StrComp(Mid$(lineText, characterIndex, 1), columnDelimiter, vbBinaryCompare) = 0 Then
                             characterIndex = characterIndex + 1
                             If characterIndex > lineLength Then
-                                Call lineFields.Add(currentField)
+                                If currentFieldCount >= fieldCapacity Then
+                                    fieldCapacity = fieldCapacity * 2
+                                    ReDim Preserve lineFields(0 To fieldCapacity - 1)
+                                End If
+                                lineFields(currentFieldCount) = ""
+                                currentFieldCount = currentFieldCount + 1
                             End If
-                        Loop
+                        End If
                     End If
-                Loop
+                End If
+
+                If usedQuotedField = False Then
+                    delimiterPosition = InStr(characterIndex, lineText, columnDelimiter, vbBinaryCompare)
+                    If delimiterPosition > 0 Then
+                        currentField = Mid$(lineText, characterIndex, delimiterPosition - characterIndex)
+                        If currentFieldCount >= fieldCapacity Then
+                            fieldCapacity = fieldCapacity * 2
+                            ReDim Preserve lineFields(0 To fieldCapacity - 1)
+                        End If
+                        lineFields(currentFieldCount) = currentField
+                        currentFieldCount = currentFieldCount + 1
+
+                        characterIndex = delimiterPosition + 1
+                        If characterIndex > lineLength Then
+                            If currentFieldCount >= fieldCapacity Then
+                                fieldCapacity = fieldCapacity * 2
+                                ReDim Preserve lineFields(0 To fieldCapacity - 1)
+                            End If
+                            lineFields(currentFieldCount) = ""
+                            currentFieldCount = currentFieldCount + 1
+                        End If
+                    Else
+                        currentField = Mid$(lineText, characterIndex)
+                        If currentFieldCount >= fieldCapacity Then
+                            fieldCapacity = fieldCapacity * 2
+                            ReDim Preserve lineFields(0 To fieldCapacity - 1)
+                        End If
+                        lineFields(currentFieldCount) = currentField
+                        currentFieldCount = currentFieldCount + 1
+
+                        characterIndex = lineLength + 1
+                    End If
+                End If
+            Loop
+
+            parsedRows(lineIndex) = lineFields
+            rowFieldCounts(lineIndex) = currentFieldCount
+            If currentFieldCount > maximumColumnCount Then
+                maximumColumnCount = currentFieldCount
             End If
+        End If
+    Next lineIndex
 
-            fieldCount = lineFields.Count
-            If fieldCount > maximumFieldCount Then
-                maximumFieldCount = fieldCount
-            End If
-
-            Call parsedRows.Add(lineFields)
-        Next lineIndex
-
-        ReDim parsedValues(1 To parsedRows.Count, 1 To maximumFieldCount)
-        For lineIndex = 1 To parsedRows.Count
-            Set lineFields = parsedRows(lineIndex)
-            For fieldIndex = 1 To lineFields.Count
-                parsedValues(lineIndex, fieldIndex) = lineFields(fieldIndex)
-            Next fieldIndex
-        Next lineIndex
-    End If
+    ReDim parsedValues(1 To rowCount, 1 To maximumColumnCount)
+    For lineIndex = 1 To rowCount
+        lineParts = parsedRows(lineIndex)
+        fieldCount = rowFieldCounts(lineIndex)
+        For columnIndex = 1 To fieldCount
+            parsedValues(lineIndex, columnIndex) = lineParts(columnIndex - 1)
+        Next columnIndex
+    Next lineIndex
 
     On Error GoTo SplitDelimitedTextOnWorksheetError
     sourceRange.Clear
-    Set destinationRange = worksheet.Range(worksheet.Cells(1, 1), worksheet.Cells(UBound(parsedValues, 1), UBound(parsedValues, 2)))
+    Set destinationRange = worksheet.Range(worksheet.Cells(1, 1), worksheet.Cells(rowCount, maximumColumnCount))
     destinationRange.NumberFormat = "@"
-    destinationRange.Value = parsedValues
+    destinationRange.value = parsedValues
     On Error GoTo 0
 
     Dim lastUsedColumnLetter As String
@@ -939,15 +951,15 @@ Sub SplitDelimitedTextOnWorksheet(ByVal columnDelimiter As String, ByVal workshe
 
     lastUsedColumnLetter = LastUsedColumnLetterOnWorksheet(worksheetName)
     lastUsedColumnNumber = ConvertColumnLetterToColumnNumber(lastUsedColumnLetter)
-    Set logArgumentsCell = logWorksheet.Cells(logConclusionData.operationSequenceNumber, 2)
-    logArgumentsCellValue = logArgumentsCell.Value
+    Set logArgumentsCell = logWorksheet.Cells(operationTrace.operationSequenceNumber, 2)
+    logArgumentsCellValue = logArgumentsCell.value
 
-    logArgumentsCell.Value = Left$(logArgumentsCellValue, Len(logArgumentsCellValue) - 1) & lastUsedColumnNumber
+    logArgumentsCell.value = Left$(logArgumentsCellValue, Len(logArgumentsCellValue) - 1) & lastUsedColumnNumber
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
     Exit Sub
 SplitDelimitedTextOnWorksheetError:
-    Call LogConclusion("Failed", logConclusionData, "Error " & Err.Number & ": " & Err.Description)
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 ' Functions: Alteration '
@@ -955,7 +967,6 @@ End Sub
 Function GetPathFromFiles(ByRef files As Variant, ByVal filesVariableName As String) As String
     Const methodName As String = "GetPathFromFiles"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -965,13 +976,8 @@ Function GetPathFromFiles(ByRef files As Variant, ByVal filesVariableName As Str
     Dim validation As String
     Call ValidateRequiredText(filesVariableName, "filesVariableName", validation, 1, 255)
 
-    If validation <> "" Then
-        Call LogBeginning(methodName, GetTickCount64(), logConclusionData, """" & filesVariableName & """", validation)
-    End If
-
-    If IsArray(files) = False Then
-        Call LogBeginning(methodName, GetTickCount64(), logConclusionData, """" & filesVariableName & """", "Expected an array of file paths but received a non-array value.")
-    End If
+    If validation <> "" Then Call LogOnFailure(methodName, validation, """" & filesVariableName & """")
+    If IsArray(files) = False Then Call LogOnFailure(methodName, "Expected an array of file paths but received a non-array value.", """" & filesVariableName & """")
 
     Dim lowerBound As Long
     Dim upperBound As Long
@@ -981,14 +987,12 @@ Function GetPathFromFiles(ByRef files As Variant, ByVal filesVariableName As Str
     upperBound = UBound(files)
     elementCount = upperBound - lowerBound + 1
 
-    If upperBound < lowerBound Then
-        Call LogBeginning(methodName, GetTickCount64(), logConclusionData, """" & filesVariableName & """", "The files array contains zero file paths when one is expected.")
-    End If
+    If upperBound < lowerBound Then Call LogOnFailure(methodName, "The files array contains zero file paths when one is expected.", """" & filesVariableName & """")
 
     If elementCount = 0 Or (elementCount = 1 And Len(CStr(files(lowerBound))) = 0) Then
-        Call LogBeginning(methodName, GetTickCount64(), logConclusionData, """" & filesVariableName & """", "The files array contains zero file paths when one is expected.")
+        Call LogOnFailure(methodName, "The files array contains zero file paths when one is expected.", """" & filesVariableName & """")
     ElseIf elementCount >= 2 Then
-        Call LogBeginning(methodName, GetTickCount64(), logConclusionData, """" & filesVariableName & """", "The files array contains " & elementCount & " file paths when one is expected.")
+        Call LogOnFailure(methodName, "The files array contains " & elementCount & " file paths when one is expected.", """" & filesVariableName & """")
     End If
 
     GetPathFromFiles = CStr(files(lowerBound))
@@ -999,10 +1003,10 @@ End Function
 ' ************ '
 
 Sub AddColumnOnWorksheet(ByVal columnName As String, ByVal columnWidth As Double, ByVal worksheetName As String) ' Repeat Support: columnName, worksheetName, columnName + worksheetName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "AddColumnOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim columnNames As Variant
     Dim worksheetNames As Variant
@@ -1025,7 +1029,7 @@ Sub AddColumnOnWorksheet(ByVal columnName As String, ByVal columnWidth As Double
             Call RegisterMethod("ByVal columnNames As String, ByVal columnWidth As Double, ByVal worksheetNames As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, """" & columnName & """" & ", " & columnWidth & ", " & """" & worksheetName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & columnName & """" & ", " & columnWidth & ", " & """" & worksheetName & """")
 
         Dim columnNameIndex As Long
         Dim worksheetNameIndex As Long
@@ -1053,7 +1057,7 @@ Sub AddColumnOnWorksheet(ByVal columnName As String, ByVal columnWidth As Double
             Next worksheetNameIndex
         End If
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -1073,7 +1077,7 @@ Sub AddColumnOnWorksheet(ByVal columnName As String, ByVal columnWidth As Double
     Dim validation As String
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation, True)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & columnName & """" & ", " & columnWidth & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & columnName & """" & ", " & columnWidth & ", " & """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
     Dim columnLetter As String
@@ -1087,14 +1091,14 @@ Sub AddColumnOnWorksheet(ByVal columnName As String, ByVal columnWidth As Double
         columnNumber = columnNumber + 1
 
         If columnNumber = 16385 Then
-            Call LogConclusion("Failed", logConclusionData, "The worksheet already has the maximum of 16,384 columns. Another column can't be added.")
+            Call LogFailed(operationTrace, "The worksheet already has the maximum of 16,384 columns. Another column can't be added.")
         End If
 
         columnLetter = ConvertColumnNumberToColumnLetter(columnNumber)
     End If
 
     If CellStyleExists("Header") = False Then
-        Call LogConclusion("Failed", logConclusionData, "Cell style Header not found.")
+        Call LogFailed(operationTrace, "Cell style Header not found.")
     End If
 
     With worksheet.Range(columnLetter & "1")
@@ -1109,14 +1113,14 @@ Sub AddColumnOnWorksheet(ByVal columnName As String, ByVal columnWidth As Double
 
     worksheet.Range("A1:" & columnLetter & "1").AutoFilter
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 Sub CopyWorksheetAs(ByVal currentWorksheetName As String, ByVal newWorksheetName As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "CopyWorksheetAs"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -1127,7 +1131,7 @@ Sub CopyWorksheetAs(ByVal currentWorksheetName As String, ByVal newWorksheetName
     Call ValidateWorksheet(currentWorksheetName, "currentWorksheetName", validation)
     Call ValidateWorksheet(newWorksheetName, "newWorksheetName", validation, True)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & currentWorksheetName & """" & ", " & """" & newWorksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & currentWorksheetName & """" & ", " & """" & newWorksheetName & """", validation)
 
     Dim currentWorksheet As Worksheet
     Dim lastWorksheetIndex As Long
@@ -1142,17 +1146,17 @@ Sub CopyWorksheetAs(ByVal currentWorksheetName As String, ByVal newWorksheetName
     newWorksheet.Name = newWorksheetName
     On Error GoTo 0
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
     Exit Sub
 CopyWorksheetAsError:
-    Call LogConclusion("Failed", logConclusionData, "Error " & Err.Number & ": " & Err.Description)
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 Sub CreateWorksheet(ByVal worksheetName As String, Optional ByVal insertAfterWorksheetName As String) ' Repeat Support: worksheetName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "CreateWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
@@ -1168,7 +1172,7 @@ Sub CreateWorksheet(ByVal worksheetName As String, Optional ByVal insertAfterWor
             Call RegisterMethod("ByVal worksheetNames As String, Optional ByVal insertAfterWorksheetName As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, """" & worksheetName & """" & ", " & """" & insertAfterWorksheetName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & worksheetName & """" & ", " & """" & insertAfterWorksheetName & """")
 
         Dim worksheetNameIndex As Long
 
@@ -1178,7 +1182,7 @@ Sub CreateWorksheet(ByVal worksheetName As String, Optional ByVal insertAfterWor
             Call CreateWorksheet(worksheetName, insertAfterWorksheetName)
         Next worksheetNameIndex
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -1195,7 +1199,7 @@ Sub CreateWorksheet(ByVal worksheetName As String, Optional ByVal insertAfterWor
     Call ValidateWorksheet(worksheetName, "worksheetName", validation, True)
     If insertAfterWorksheetName <> "" Then Call ValidateWorksheet(insertAfterWorksheetName, "insertAfterWorksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & worksheetName & """" & ", " & """" & insertAfterWorksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & worksheetName & """" & ", " & """" & insertAfterWorksheetName & """", validation)
 
     Dim worksheet As Worksheet
 
@@ -1209,17 +1213,17 @@ Sub CreateWorksheet(ByVal worksheetName As String, Optional ByVal insertAfterWor
     worksheet.Name = worksheetName
     On Error GoTo 0
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
     Exit Sub
 CreateWorksheetError:
-    Call LogConclusion("Failed", logConclusionData, "Error " & Err.Number & ": " & Err.Description)
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 Sub ImportTextFileOntoNewWorksheet(ByVal filePath As String, ByVal worksheetName As String, ByVal characterEncoding As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "ImportTextFileOntoNewWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -1231,7 +1235,7 @@ Sub ImportTextFileOntoNewWorksheet(ByVal filePath As String, ByVal worksheetName
     Call ValidateWorksheet(worksheetName, "worksheetName", validation, True)
     Call ValidateRequiredText(characterEncoding, "characterEncoding", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & filePath & """" & " ," & """" & worksheetName & """" & ", " & """" & characterEncoding & """" & ", 0", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & filePath & """" & " ," & """" & worksheetName & """" & ", " & """" & characterEncoding & """" & ", 0", validation)
 
     Dim worksheet As Worksheet
     Dim fileStream As Object
@@ -1263,7 +1267,7 @@ Sub ImportTextFileOntoNewWorksheet(ByVal filePath As String, ByVal worksheetName
     End If
 
     If Len(fileText) = 0 Then
-        Call LogConclusion("Failed", logConclusionData, "Decoded file text is empty.")
+        Call LogFailed(operationTrace, "Decoded file text is empty.")
     End If
 
     normalizedText = fileText
@@ -1287,22 +1291,22 @@ Sub ImportTextFileOntoNewWorksheet(ByVal filePath As String, ByVal worksheetName
     Dim logArgumentsCellValue As String
 
     lastUsedRowNumber = LastUsedRowNumberOnWorksheet(worksheetName)
-    Set logArgumentsCell = logWorksheet.Cells(logConclusionData.operationSequenceNumber, 2)
+    Set logArgumentsCell = logWorksheet.Cells(operationTrace.operationSequenceNumber, 2)
     logArgumentsCellValue = logArgumentsCell.Value
 
     logArgumentsCell.Value = Left$(logArgumentsCellValue, Len(logArgumentsCellValue) - 1) & lastUsedRowNumber
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
     Exit Sub
 ImportTextFileOntoNewWorksheetError:
-    Call LogConclusion("Failed", logConclusionData, "Error " & Err.Number & ": " & Err.Description)
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 Sub ImportWorksheetFromWorkbook(ByVal worksheetName As String, ByRef workbook As Workbook, ByVal workbookVariableName As String) ' Repeat Support: worksheetName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "ImportWorksheetFromWorkbook"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
@@ -1318,7 +1322,7 @@ Sub ImportWorksheetFromWorkbook(ByVal worksheetName As String, ByRef workbook As
             Call RegisterMethod("ByVal worksheetNames As String, Withheld ByRef workbook As Workbook, ByVal workbookVariableName As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, """" & worksheetName & """" & ", " & """" & workbookVariableName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & worksheetName & """" & ", " & """" & workbookVariableName & """")
 
         Dim worksheetNameIndex As Long
 
@@ -1328,13 +1332,13 @@ Sub ImportWorksheetFromWorkbook(ByVal worksheetName As String, ByRef workbook As
             Call ImportWorksheetFromWorkbook(worksheetName, workbook, workbookVariableName)
         Next worksheetNameIndex
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
-        Call RegisterMethod("ByVal worksheetName As String, Withheld ByRef workbook As Workbook, ByVal workbookVariableName As String, Context numberOfColumns As Double, Context numberOfRows As Double", methodName, "Conjuration")
+        Call RegisterMethod("ByVal worksheetName As String, Withheld ByRef workbook As Workbook, ByVal workbookVariableName As String, Context numberOfColumns As Long, Context numberOfRows As Long", methodName, "Conjuration")
     End If
 
     If Len(worksheetName) >= 3 And InStr(worksheetName, "|") And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
@@ -1345,14 +1349,14 @@ Sub ImportWorksheetFromWorkbook(ByVal worksheetName As String, ByRef workbook As
     Call ValidateWorksheet(worksheetName, "worksheetName", validation, True)
     Call ValidateRequiredText(workbookVariableName, "workbookVariableName", validation, 1, 255)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & worksheetName & """" & ", " & """" & workbookVariableName & """" & ", 0, 0", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & worksheetName & """" & ", " & """" & workbookVariableName & """" & ", 0, 0", validation)
 
     If workbook Is Nothing = True Then
-        Call LogConclusion("Failed", logConclusionData, "workbook not previously assigned, unable to proceed.")
+        Call LogFailed(operationTrace, "workbook not previously assigned, unable to proceed.")
     End If
 
     If TypeName(workbook) <> "Workbook" Then
-        Call LogConclusion("Failed", logConclusionData, "workbook is no longer a valid open workbook, unable to proceed.")
+        Call LogFailed(operationTrace, "workbook is no longer a valid open workbook, unable to proceed.")
     End If
 
     Dim worksheetEntry As Worksheet
@@ -1366,7 +1370,7 @@ Sub ImportWorksheetFromWorkbook(ByVal worksheetName As String, ByRef workbook As
     Next worksheetEntry
 
     If worksheetFound = False Then
-        Call LogConclusion("Failed", logConclusionData, "Worksheet not found in workbook.")
+        Call LogFailed(operationTrace, "Worksheet not found in workbook.")
     End If
 
     Dim worksheet As Worksheet
@@ -1389,23 +1393,23 @@ Sub ImportWorksheetFromWorkbook(ByVal worksheetName As String, ByRef workbook As
         lastUsedColumnLetter = LastUsedColumnLetterOnWorksheet(worksheetName)
         lastUsedColumnNumber = ConvertColumnLetterToColumnNumber(lastUsedColumnLetter)
         lastUsedRowNumber = LastUsedRowNumberOnWorksheet(worksheetName)
-        Set logArgumentsCell = logWorksheet.Cells(logConclusionData.operationSequenceNumber, 2)
+        Set logArgumentsCell = logWorksheet.Cells(operationTrace.operationSequenceNumber, 2)
         logArgumentsCellValue = logArgumentsCell.Value
 
         logArgumentsCell.Value = Left$(logArgumentsCellValue, Len(logArgumentsCellValue) - 4) & lastUsedColumnNumber & ", " & lastUsedRowNumber
     End If
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
     Exit Sub
 ImportWorksheetFromWorkbookError:
-    Call LogConclusion("Failed", logConclusionData, "Error " & Err.Number & ": " & Err.Description)
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 Sub InsertValueOnNextEmptyRowInColumnOnWorksheet(ByVal value As String, ByVal columnName As String, ByVal worksheetName As String) ' Repeat Support: worksheetName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "InsertValueOnNextEmptyRowInColumnOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
@@ -1421,7 +1425,7 @@ Sub InsertValueOnNextEmptyRowInColumnOnWorksheet(ByVal value As String, ByVal co
             Call RegisterMethod("ByVal value As String, ByVal columnName As String, ByVal worksheetNames As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, """" & value & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & value & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """")
 
         Dim worksheetNameIndex As Long
 
@@ -1431,7 +1435,7 @@ Sub InsertValueOnNextEmptyRowInColumnOnWorksheet(ByVal value As String, ByVal co
             Call InsertValueOnNextEmptyRowInColumnOnWorksheet(value, columnName, worksheetName)
         Next worksheetNameIndex
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -1447,7 +1451,7 @@ Sub InsertValueOnNextEmptyRowInColumnOnWorksheet(ByVal value As String, ByVal co
     Dim validation As String
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & value & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & value & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
     Dim columnLetter As String
@@ -1458,48 +1462,48 @@ Sub InsertValueOnNextEmptyRowInColumnOnWorksheet(ByVal value As String, ByVal co
     lastEmptyRow = LastUsedRowNumberOnWorksheet(worksheetName) + 1
 
     If lastEmptyRow = 1048577 Then
-        Call LogConclusion("Failed", logConclusionData, "The column on the worksheet already has the maximum of 1,048,576 rows. Another row can't be inserted.")
+        Call LogFailed(operationTrace, "The column on the worksheet already has the maximum of 1,048,576 rows. Another row can't be inserted.")
     End If
 
     worksheet.Range(columnLetter & lastEmptyRow).Value = value
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 Sub OpenWorkbook(ByVal filePath As String, ByRef workbook As Workbook, ByVal workbookVariableName As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "OpenWorkbook"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
-        Call RegisterMethod("ByVal filePath As String, Withheld ByRef workbook As Workbook, ByVal workbookVariableName As String, Context fileSizeInBytes As Double", methodName, "Conjuration")
+        Call RegisterMethod("ByVal filePath As String, Withheld ByRef workbook As Workbook, ByVal workbookVariableName As String, Context fileSizeInBytes As LongLong", methodName, "Conjuration")
     End If
 
     Dim validation As String
     Call ValidateFilePath(filePath, "filePath", validation)
     Call ValidateRequiredText(workbookVariableName, "workbookVariableName", validation, 1, 255)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & filePath & """" & ", " & """" & workbookVariableName & """" & ", 0", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & filePath & """" & ", " & """" & workbookVariableName & """" & ", 0", validation)
 
     If workbook Is Nothing = False Then
-        Call LogConclusion("Failed", logConclusionData, "workbook already assigned, unable to proceed.")
+        Call LogFailed(operationTrace, "workbook already assigned, unable to proceed.")
     End If
 
-    Dim fileSizeInBytes As Double
+    Dim fileSizeInBytes As LongLong
     fileSizeInBytes = GetFileSizeInBytes(filePath)
 
     Dim logArgumentsCell As Range
     Dim logArgumentsCellValue As String
 
-    Set logArgumentsCell = logWorksheet.Cells(logConclusionData.operationSequenceNumber, 2)
+    Set logArgumentsCell = logWorksheet.Cells(operationTrace.operationSequenceNumber, 2)
     logArgumentsCellValue = logArgumentsCell.Value
 
     logArgumentsCell.Value = Left$(logArgumentsCellValue, Len(logArgumentsCellValue) - 1) & fileSizeInBytes
 
     If fileSizeInBytes < 1024 Then
-        Call LogConclusion("Failed", logConclusionData, "File size is under 1 KB which is too small to be a workbook.")
+        Call LogFailed(operationTrace, "File size is under 1 KB which is too small to be a workbook.")
     End If
 
     On Error GoTo OpenWorkbookError
@@ -1508,17 +1512,17 @@ Sub OpenWorkbook(ByVal filePath As String, ByRef workbook As Workbook, ByVal wor
 
     mainWorkbook.Activate
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
     Exit Sub
 OpenWorkbookError:
-    Call LogConclusion("Failed", logConclusionData, "Error " & Err.Number & ": " & Err.Description)
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 Sub PopulateColumnFromWorksheetOntoWorksheet(ByVal columnNameToPopulate As String, ByVal fromKeyColumnName As String, ByVal fromWorksheetName As String, ByVal ontoKeyColumnName As String, ByVal ontoWorksheetName As String) ' Repeat Support: columnNameToPopulate. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "PopulateColumnFromWorksheetOntoWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim columnNamesToPopulate As Variant
     Dim columnNamesToPopulateHasMultipleValues As Boolean
@@ -1534,7 +1538,7 @@ Sub PopulateColumnFromWorksheetOntoWorksheet(ByVal columnNameToPopulate As Strin
             Call RegisterMethod("ByVal columnNamesToPopulate As String, ByVal fromKeyColumnName As String, ByVal fromWorksheetName As String, ByVal ontoKeyColumnName As String, ByVal ontoWorksheetName As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, """" & columnNameToPopulate & """" & ", " & """" & fromKeyColumnName & """" & ", " & """" & fromWorksheetName & """" & ", " & """" & ontoKeyColumnName & """" & ", " & """" & ontoWorksheetName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & columnNameToPopulate & """" & ", " & """" & fromKeyColumnName & """" & ", " & """" & fromWorksheetName & """" & ", " & """" & ontoKeyColumnName & """" & ", " & """" & ontoWorksheetName & """")
 
         Dim columnNameToPopulateIndex As Long
 
@@ -1544,7 +1548,7 @@ Sub PopulateColumnFromWorksheetOntoWorksheet(ByVal columnNameToPopulate As Strin
             Call PopulateColumnFromWorksheetOntoWorksheet(columnNameToPopulate, fromKeyColumnName, fromWorksheetName, ontoKeyColumnName, ontoWorksheetName)
         Next columnNameToPopulateIndex
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -1563,7 +1567,7 @@ Sub PopulateColumnFromWorksheetOntoWorksheet(ByVal columnNameToPopulate As Strin
     Call ValidateColumnOnWorksheet(fromKeyColumnName, "fromKeyColumnName", fromWorksheetName, "fromWorksheetName", validation)
     Call ValidateColumnOnWorksheet(ontoKeyColumnName, "ontoKeyColumnName", ontoWorksheetName, "ontoWorksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & columnNameToPopulate & """" & ", " & """" & fromKeyColumnName & """" & ", " & """" & fromWorksheetName & """" & ", " & """" & ontoKeyColumnName & """" & ", " & """" & ontoWorksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & columnNameToPopulate & """" & ", " & """" & fromKeyColumnName & """" & ", " & """" & fromWorksheetName & """" & ", " & """" & ontoKeyColumnName & """" & ", " & """" & ontoWorksheetName & """", validation)
 
     Dim catalogWorksheet As Worksheet
     Dim workingWorksheet As Worksheet
@@ -1589,11 +1593,11 @@ Sub PopulateColumnFromWorksheetOntoWorksheet(ByVal columnNameToPopulate As Strin
     workingLastRowNumber = LastUsedRowNumberOnWorksheet(ontoWorksheetName)
 
     If catalogLastRowNumber < 2 Then
-        Call LogConclusion("Failed", logConclusionData, "Worksheet """ & fromWorksheetName & """ has no data rows.")
+        Call LogFailed(operationTrace, "Worksheet """ & fromWorksheetName & """ has no data rows.")
     End If
 
     If workingLastRowNumber < 2 Then
-        Call LogConclusion("Failed", logConclusionData, "Worksheet """ & ontoWorksheetName & """ has no data rows.")
+        Call LogFailed(operationTrace, "Worksheet """ & ontoWorksheetName & """ has no data rows.")
     End If
 
     Call AddColumnOnWorksheet(columnNameToPopulate, columnToPopulateWidth, ontoWorksheetName)
@@ -1660,7 +1664,7 @@ Sub PopulateColumnFromWorksheetOntoWorksheet(ByVal columnNameToPopulate As Strin
 
     workingWorksheet.Range(workingValueColumnLetter & "2:" & workingValueColumnLetter & workingLastRowNumber).Value = populatedValues
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 ' Functions: Conjuration '
@@ -1668,7 +1672,6 @@ End Sub
 Sub GetFilesFromDirectory(ByVal directoryPath As String, ByVal filterValue As String, ByRef files As Variant, ByVal filesVariableName As String)
     Const methodName As String = "GetFilesFromDirectory"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -1679,9 +1682,7 @@ Sub GetFilesFromDirectory(ByVal directoryPath As String, ByVal filterValue As St
     Call ValidateDirectory(directoryPath, "directoryPath", validation)
     Call ValidateRequiredText(filesVariableName, "filesVariableName", validation, 1, 255)
 
-    If validation <> "" Then
-        Call LogBeginning(methodName, GetTickCount64(), logConclusionData, """" & directoryPath & """" & ", " & """" & filterValue & """" & ", " & """" & filesVariableName & """", validation)
-    End If
+    If validation <> "" Then Call LogOnFailure(methodName, validation, """" & directoryPath & """" & ", " & """" & filterValue & """" & ", " & """" & filesVariableName & """")
 
     Const defaultFilePattern As String = "*.*"
     Const initialArrayCapacity As Long = 16
@@ -1726,10 +1727,10 @@ End Sub
 ' ************ '
 
 Sub CloseWorkbook(ByRef workbook As Workbook, ByVal workbookVariableName As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "CloseWorkbook"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -1739,19 +1740,19 @@ Sub CloseWorkbook(ByRef workbook As Workbook, ByVal workbookVariableName As Stri
     Dim validation As String
     Call ValidateRequiredText(workbookVariableName, "workbookVariableName", validation, 1, 255)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & workbookVariableName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & workbookVariableName & """", validation)
 
     If workbook Is Nothing = True Then
-        Call LogConclusion("Failed", logConclusionData, "workbook not previously assigned, unable to proceed.")
+        Call LogFailed(operationTrace, "workbook not previously assigned, unable to proceed.")
     End If
 
     If TypeName(workbook) <> "Workbook" Then
-        Call LogConclusion("Failed", logConclusionData, "workbook is no longer a valid open workbook, unable to proceed.")
+        Call LogFailed(operationTrace, "workbook is no longer a valid open workbook, unable to proceed.")
     End If
 
     On Error GoTo CloseWorkbookError
     If StrComp(workbook.Name, "PERSONAL.XLSB", vbTextCompare) = 0 Then
-        Call LogConclusion("Failed", logConclusionData, "Unable to close Personal Macro Workbook.")
+        Call LogFailed(operationTrace, "Unable to close Personal Macro Workbook.")
     End If
 
     Call workbook.Close(SaveChanges:=False)
@@ -1759,17 +1760,17 @@ Sub CloseWorkbook(ByRef workbook As Workbook, ByVal workbookVariableName As Stri
 
     Set workbook = Nothing
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
     Exit Sub
 CloseWorkbookError:
-    Call LogConclusion("Failed", logConclusionData, "Error " & Err.Number & ": " & Err.Description)
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 Sub DeleteCellStyle(ByVal cellStyleName As String) ' Repeat Support: cellStyleName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "DeleteCellStyle"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim cellStyleNames As Variant
     Dim cellStyleNamesHasMultipleValues As Boolean
@@ -1785,7 +1786,7 @@ Sub DeleteCellStyle(ByVal cellStyleName As String) ' Repeat Support: cellStyleNa
             Call RegisterMethod("ByVal cellStyleNames As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, """" & cellStyleName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & cellStyleName & """")
 
         Dim cellStyleNameIndex As Long
 
@@ -1795,7 +1796,7 @@ Sub DeleteCellStyle(ByVal cellStyleName As String) ' Repeat Support: cellStyleNa
             Call DeleteCellStyle(cellStyleName)
         Next cellStyleNameIndex
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -1808,49 +1809,49 @@ Sub DeleteCellStyle(ByVal cellStyleName As String) ' Repeat Support: cellStyleNa
         cellStyleName = Mid$(cellStyleName, 2, Len(cellStyleName) - 2)
     End If
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & cellStyleName & """" & ", " & """""")
-
     Dim regionalizedCellStyleName As String
     If cellStyles.Exists(cellStyleName) = True Then
         regionalizedCellStyleName = cellStyles(cellStyleName)
-
-        Dim logArgumentsCell As Range
-        Dim logArgumentsCellValue As String
-
-        Set logArgumentsCell = logWorksheet.Cells(logConclusionData.operationSequenceNumber, 2)
-        logArgumentsCellValue = logArgumentsCell.Value
-
-        logArgumentsCell.Value = Left$(logArgumentsCellValue, Len(logArgumentsCellValue) - 1) & regionalizedCellStyleName & """"
     End If
 
+    Call LogStart(methodName, qpcReading, operationTrace, """" & cellStyleName & """" & ", " & """" & regionalizedCellStyleName & """")
+
+    Dim targetCellStyle As Style
     Dim cellStyleNameToDelete As String
-    If CellStyleExists(cellStyleName) = True Then
+
+    On Error Resume Next
+    Set targetCellStyle = mainWorkbook.Styles(cellStyleName)
+    If targetCellStyle Is Nothing = False Then
         cellStyleNameToDelete = cellStyleName
-    ElseIf regionalizedCellStyleName <> "" Then
-        If CellStyleExists(regionalizedCellStyleName) = True Then
-            cellStyleNameToDelete = regionalizedCellStyleName
+    ElseIf Len(regionalizedCellStyleName) > 0 Then
+        If StrComp(regionalizedCellStyleName, cellStyleName, vbTextCompare) <> 0 Then
+            Set targetCellStyle = mainWorkbook.Styles(regionalizedCellStyleName)
+            If targetCellStyle Is Nothing = False Then
+                cellStyleNameToDelete = regionalizedCellStyleName
+            End If
         End If
     End If
+    On Error GoTo 0
 
-    If cellStyleNameToDelete = "" Or Right$(cellStyleNameToDelete, 1) = " " Then
-        Call LogConclusion("Skipped", logConclusionData)
+    If targetCellStyle Is Nothing Or Right$(cellStyleNameToDelete, 1) = " " Then
+        Call LogSkipped(operationTrace)
 
         Exit Sub
     End If
 
     If cellStyleNameToDelete = "Normal" Or cellStyleNameToDelete = cellStyles("Normal") Then
-        Call LogConclusion("Failed", logConclusionData, "The cell style """"Normal"""" is reserved and can't be deleted.")
+        Call LogFailed(operationTrace, "The cell style """"Normal"""" is reserved and can't be deleted.")
     End If
 
-    mainWorkbook.Styles(cellStyleNameToDelete).Delete
-    Call LogConclusion("Completed", logConclusionData)
+    targetCellStyle.Delete
+    Call LogCompleted(operationTrace)
 End Sub
 
 Sub DeleteColumnOnWorksheet(ByVal columnName As String, ByVal worksheetName As String) ' Repeat Support: columnName, worksheetName, columnName + worksheetName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "DeleteColumnOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim columnNames As Variant
     Dim worksheetNames As Variant
@@ -1873,7 +1874,7 @@ Sub DeleteColumnOnWorksheet(ByVal columnName As String, ByVal worksheetName As S
             Call RegisterMethod("ByVal columnNames As String, ByVal worksheetNames As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, """" & columnName & """" & ", " & """" & worksheetName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & columnName & """" & ", " & """" & worksheetName & """")
 
         Dim columnNameIndex As Long
         Dim worksheetNameIndex As Long
@@ -1901,7 +1902,7 @@ Sub DeleteColumnOnWorksheet(ByVal columnName As String, ByVal worksheetName As S
             Next worksheetNameIndex
         End If
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -1921,7 +1922,7 @@ Sub DeleteColumnOnWorksheet(ByVal columnName As String, ByVal worksheetName As S
     Dim validation As String
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & columnName & """" & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & columnName & """" & ", " & """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
     Dim columnLetter As String
@@ -1933,17 +1934,17 @@ Sub DeleteColumnOnWorksheet(ByVal columnName As String, ByVal worksheetName As S
     Call worksheet.Columns(columnLetter).Delete(Shift:=xlToLeft)
     On Error GoTo 0
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
     Exit Sub
 DeleteColumnError:
-    Call LogConclusion("Failed", logConclusionData, "Error " & Err.Number & ": " & Err.Description)
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 Sub DeleteWorksheet(ByVal worksheetName As String) ' Repeat Support: worksheetName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "DeleteWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
@@ -1959,7 +1960,7 @@ Sub DeleteWorksheet(ByVal worksheetName As String) ' Repeat Support: worksheetNa
             Call RegisterMethod("ByVal worksheetNames As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, """" & worksheetName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & worksheetName & """")
 
         Dim worksheetNameIndex As Long
 
@@ -1969,7 +1970,7 @@ Sub DeleteWorksheet(ByVal worksheetName As String) ' Repeat Support: worksheetNa
             Call DeleteWorksheet(worksheetName)
         Next worksheetNameIndex
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -1985,7 +1986,7 @@ Sub DeleteWorksheet(ByVal worksheetName As String) ' Repeat Support: worksheetNa
     Dim validation As String
     Call ValidateWorksheet(worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
 
@@ -1993,7 +1994,7 @@ Sub DeleteWorksheet(ByVal worksheetName As String) ' Repeat Support: worksheetNa
 
     worksheet.Delete
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 ' Functions: Destruction '
@@ -2003,10 +2004,10 @@ End Sub
 ' ************ '
 
 Sub SelectWorksheet(ByVal worksheetName As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "SelectWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -2016,27 +2017,25 @@ Sub SelectWorksheet(ByVal worksheetName As String)
     Dim validation As String
     Call ValidateWorksheet(worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
 
     Set worksheet = mainWorkbook.Worksheets(worksheetName)
 
     If mainWorkbook.ActiveSheet.Name = worksheetName Then
-        Call LogConclusion("Skipped", logConclusionData)
+        Call LogSkipped(operationTrace)
     Else
         worksheet.Select
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
     End If
 End Sub
 
 ' Functions: Elementals '
 
 Function ConvertColumnLetterToColumnNumber(ByVal columnLetterToConvert As String) As Long
-    Dim tickCount As Currency
     Const methodName As String = "ConvertColumnLetterToColumnNumber"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -2054,37 +2053,26 @@ Function ConvertColumnLetterToColumnNumber(ByVal columnLetterToConvert As String
     ConvertColumnLetterToColumnNumber = 0
     normalizedColumnLetter = UCase$(columnLetterToConvert)
 
-    If Len(normalizedColumnLetter) = 0 Then
-        tickCount = GetTickCount64()
-        Call LogBeginning(methodName, tickCount, logConclusionData, """" & columnLetterToConvert & """", "Argument is empty, nothing can be done.")
-    End If
+    If Len(normalizedColumnLetter) = 0 Then Call LogOnFailure(methodName, "Argument is empty, nothing can be done.", """" & columnLetterToConvert & """")
 
     Dim characterIndex As Long
     For characterIndex = 1 To Len(normalizedColumnLetter)
         currentCharacter = Mid$(normalizedColumnLetter, characterIndex, 1)
         characterValue = AscW(currentCharacter) - ASCII_CODE_BEFORE_UPPERCASE_A
 
-        If characterValue < 1 Or characterValue > 26 Then
-            tickCount = GetTickCount64()
-            Call LogBeginning(methodName, tickCount, logConclusionData, """" & columnLetterToConvert & """", "Column letter " & Chr$(34) & columnLetterToConvert & Chr$(34) & " contains an invalid character.")
-        End If
+        If characterValue < 1 Or characterValue > 26 Then Call LogOnFailure(methodName, "Column letter " & Chr$(34) & columnLetterToConvert & Chr$(34) & " contains an invalid character.", """" & columnLetterToConvert & """")
 
         columnNumber = columnNumber * 26 + characterValue
 
-        If columnNumber > MAXIMUM_EXCEL_COLUMN_NUMBER Then
-            tickCount = GetTickCount64()
-            Call LogBeginning(methodName, tickCount, logConclusionData, """" & columnLetterToConvert & """", "Column letter " & Chr$(34) & columnLetterToConvert & Chr$(34) & " exceeds Excel's maximum supported column.")
-        End If
+        If columnNumber > MAXIMUM_EXCEL_COLUMN_NUMBER Then Call LogOnFailure(methodName, "Column letter " & Chr$(34) & columnLetterToConvert & Chr$(34) & " exceeds Excel's maximum supported column.", """" & columnLetterToConvert & """")
     Next characterIndex
 
     ConvertColumnLetterToColumnNumber = columnNumber
 End Function
 
 Function ConvertColumnNumberToColumnLetter(ByVal columnNumberToConvert As Long) As String
-    Dim tickCount As Currency
     Const methodName As String = "ConvertColumnNumberToColumnLetter"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -2101,11 +2089,9 @@ Function ConvertColumnNumberToColumnLetter(ByVal columnNumberToConvert As Long) 
     ConvertColumnNumberToColumnLetter = ""
 
     If columnNumberToConvert < 1 Then
-        tickCount = GetTickCount64()
-        Call LogBeginning(methodName, tickCount, logConclusionData, CStr(columnNumberToConvert), "Column number " & CStr(columnNumberToConvert) & " is below Excel's minimum supported column.")
+        Call LogOnFailure(methodName, "Column number " & CStr(columnNumberToConvert) & " is below Excel's minimum supported column.", CStr(columnNumberToConvert))
     ElseIf columnNumberToConvert > MAXIMUM_EXCEL_COLUMN_NUMBER Then
-        tickCount = GetTickCount64()
-        Call LogBeginning(methodName, tickCount, logConclusionData, CStr(columnNumberToConvert), "Column number " & CStr(columnNumberToConvert) & " exceeds Excel's maximum supported column limit of 16,384 columns.")
+        Call LogOnFailure(methodName, "Column number " & CStr(columnNumberToConvert) & " exceeds Excel's maximum supported column limit of 16,384 columns.", CStr(columnNumberToConvert))
     End If
 
     remainingColumnNumber = columnNumberToConvert
@@ -2118,10 +2104,96 @@ Function ConvertColumnNumberToColumnLetter(ByVal columnNumberToConvert As Long) 
     ConvertColumnNumberToColumnLetter = columnLetter
 End Function
 
+Function ConvertDurationToMicroseconds(ByVal durationText As String) As LongLong
+    Const methodName As String = "ConvertDurationToMicroseconds"
+    Dim isRegistered As Boolean
+
+    If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
+    If isRegistered = False Then
+        Call RegisterMethod("ByVal durationText As String", methodName, "Elementals")
+    End If
+
+    Const microsecondsPerHour As LongLong = 3600000000^
+    Const microsecondsPerMinute As LongLong = 60000000^
+    Const microsecondsPerSecond As LongLong = 1000000^
+
+    Dim timeParts() As String
+    Dim secondParts() As String
+    Dim hours As LongLong
+    Dim minutes As LongLong
+    Dim seconds As LongLong
+    Dim microseconds As LongLong
+
+    If Len(durationText) = 0 Or StrComp(durationText, "N/A", vbTextCompare) = 0 Then
+        ConvertDurationToMicroseconds = 0^
+        Exit Function
+    End If
+
+    If InStr(1, durationText, ":", vbBinaryCompare) = 0 Then
+        ConvertDurationToMicroseconds = CLngLng(durationText)
+        Exit Function
+    End If
+
+    timeParts = Split(durationText, ":")
+    secondParts = Split(timeParts(2), ".")
+
+    hours = CLngLng(timeParts(0))
+    minutes = CLngLng(timeParts(1))
+    seconds = CLngLng(secondParts(0))
+
+    If UBound(secondParts) >= 1 Then
+        microseconds = CLngLng(Left$(secondParts(1) & "000000", 6))
+    Else
+        microseconds = 0^
+    End If
+
+    ConvertDurationToMicroseconds = (hours * microsecondsPerHour) + (minutes * microsecondsPerMinute) + (seconds * microsecondsPerSecond) + microseconds
+End Function
+
+Function ConvertMicrosecondsToDuration(ByVal totalMicroseconds As LongLong) As String
+    Const methodName As String = "ConvertMicrosecondsToDuration"
+    Dim isRegistered As Boolean
+
+    If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
+    If isRegistered = False Then
+        Call RegisterMethod("ByVal totalMicroseconds As LongLong", methodName, "Elementals")
+    End If
+
+    Const microsecondsPerHour As LongLong = 3600000000^
+    Const microsecondsPerMinute As LongLong = 60000000^
+    Const microsecondsPerSecond As LongLong = 1000000^
+
+    Dim remainingMicroseconds As LongLong
+    Dim hours As LongLong
+    Dim minutes As LongLong
+    Dim seconds As LongLong
+    Dim microseconds As LongLong
+    Dim hoursText As String
+
+    remainingMicroseconds = totalMicroseconds
+    If remainingMicroseconds < 0^ Then remainingMicroseconds = 0^
+
+    hours = remainingMicroseconds \ microsecondsPerHour
+    remainingMicroseconds = remainingMicroseconds - (hours * microsecondsPerHour)
+
+    minutes = remainingMicroseconds \ microsecondsPerMinute
+    remainingMicroseconds = remainingMicroseconds - (minutes * microsecondsPerMinute)
+
+    seconds = remainingMicroseconds \ microsecondsPerSecond
+    microseconds = remainingMicroseconds - (seconds * microsecondsPerSecond)
+
+    If hours < 10^ Then
+        hoursText = "0" & CStr(hours)
+    Else
+        hoursText = CStr(hours)
+    End If
+
+    ConvertMicrosecondsToDuration = hoursText & ":" & Right$("00" & CStr(minutes), 2) & ":" & Right$("00" & CStr(seconds), 2) & "." & Right$("000000" & CStr(microseconds), 6)
+End Function
+
 Function FindColumnLetterOnWorksheet(ByVal columnName As String, ByVal worksheetName As String) As String
     Const methodName As String = "FindColumnLetterOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -2130,9 +2202,8 @@ Function FindColumnLetterOnWorksheet(ByVal columnName As String, ByVal worksheet
 
     Dim validation As String
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
-    If validation <> "" Then
-        Call LogBeginning(methodName, GetTickCount64(), logConclusionData, """" & worksheetName & """", validation)
-    End If
+
+    If validation <> "" Then Call LogOnFailure(methodName, validation, """" & columnName & """" & ", " & """" & worksheetName & """")
 
     Dim worksheet As Worksheet
     Dim headerSearchRange As Range
@@ -2145,10 +2216,9 @@ Function FindColumnLetterOnWorksheet(ByVal columnName As String, ByVal worksheet
     FindColumnLetterOnWorksheet = Split(foundHeaderCell.Address, "$")(1)
 End Function
 
-Function GetFileSizeInBytes(ByVal filePath As String) As Double
+Function GetFileSizeInBytes(ByVal filePath As String) As LongLong
     Const methodName As String = "GetFileSizeInBytes"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -2157,9 +2227,8 @@ Function GetFileSizeInBytes(ByVal filePath As String) As Double
 
     Dim validation As String
     Call ValidateFilePath(filePath, "filePath", validation)
-    If validation <> "" Then
-        Call LogBeginning(methodName, GetTickCount64(), logConclusionData, """" & filePath & """", validation)
-    End If
+
+    If validation <> "" Then Call LogOnFailure(methodName, validation, """" & filePath & """")
 
     Const GENERIC_READ As Long = &H80000000
     Const FILE_SHARE_READ As Long = 1
@@ -2169,46 +2238,24 @@ Function GetFileSizeInBytes(ByVal filePath As String) As Double
     Const INVALID_HANDLE_VALUE As LongPtr = -1
 
     Dim fileHandle As LongPtr
-    Dim rawFileSize As Currency
+    Dim rawFileSize As LongLong
     Dim sizeWasRetrieved As Long
 
     fileHandle = CreateFileW(StrPtr(filePath), GENERIC_READ, FILE_SHARE_READ Or FILE_SHARE_WRITE, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0)
 
-    If fileHandle = INVALID_HANDLE_VALUE Then
-        Call LogBeginning(methodName, GetTickCount64(), logConclusionData, """" & filePath & """", "Unable to open the file.")
-    End If
+    If fileHandle = INVALID_HANDLE_VALUE Then Call LogOnFailure(methodName, "Unable to open the file.", """" & filePath & """")
 
     sizeWasRetrieved = GetFileSizeEx(fileHandle, rawFileSize)
     Call CloseHandle(fileHandle)
 
-    If sizeWasRetrieved = 0 Then
-        Call LogBeginning(methodName, GetTickCount64(), logConclusionData, """" & filePath & """", "Unable to read the size of the file.")
-    End If
+    If sizeWasRetrieved = 0 Then Call LogOnFailure(methodName, "Unable to read the size of the file.", """" & filePath & """")
 
-    GetFileSizeInBytes = rawFileSize * 10000
-End Function
-
-Function GetUtcDateTime() As Date
-    Dim systemTime As SystemTimeStructure
-
-    Call GetSystemTime(systemTime)
-    
-    GetUtcDateTime = DateSerial(systemTime.Year, systemTime.Month, systemTime.Day) + TimeSerial(systemTime.Hour, systemTime.Minute, systemTime.Second) + (systemTime.Milliseconds / 86400000#)
-End Function
-
-Function GetUtcTimestamp() As String
-    Dim systemTime As SystemTimeStructure
-    
-    Call GetSystemTime(systemTime)
-    
-    GetUtcTimestamp = Format$(systemTime.Year, "0000") & "-" & Format$(systemTime.Month, "00") & "-" & Format$(systemTime.Day, "00") & " " & _
-        Format$(systemTime.Hour, "00") & ":" & Format$(systemTime.Minute, "00") & ":" & Format$(systemTime.Second, "00") & "." & Format$(systemTime.Milliseconds, "000")
+    GetFileSizeInBytes = rawFileSize
 End Function
 
 Function LastUsedColumnLetterOnWorksheet(ByVal worksheetName As String) As String
     Const methodName As String = "LastUsedColumnLetterOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -2217,9 +2264,8 @@ Function LastUsedColumnLetterOnWorksheet(ByVal worksheetName As String) As Strin
 
     Dim validation As String
     Call ValidateWorksheet(worksheetName, "worksheetName", validation)
-    If validation <> "" Then
-        Call LogBeginning(methodName, GetTickCount64(), logConclusionData, """" & worksheetName & """", validation)
-    End If
+
+    If validation <> "" Then Call LogOnFailure(methodName, validation, """" & worksheetName & """")
 
     Dim worksheet As Worksheet
     Dim lastUsedColumnNumber As Long
@@ -2247,7 +2293,6 @@ End Function
 Function LastUsedRowNumberOnWorksheet(ByVal worksheetName As String) As Long
     Const methodName As String = "LastUsedRowNumberOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -2256,9 +2301,8 @@ Function LastUsedRowNumberOnWorksheet(ByVal worksheetName As String) As Long
 
     Dim validation As String
     Call ValidateWorksheet(worksheetName, "worksheetName", validation)
-    If validation <> "" Then
-        Call LogBeginning(methodName, GetTickCount64(), logConclusionData, """" & worksheetName & """", validation)
-    End If
+
+    If validation <> "" Then Call LogOnFailure(methodName, validation, """" & worksheetName & """")
 
     Dim worksheet As Worksheet
     Dim lastUsedRowNumber As Long
@@ -2279,7 +2323,6 @@ End Function
 Function AdjacentRange(ByVal columnName As String, ByVal worksheetName As String) As String
     Const methodName As String = "AdjacentRange"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -2289,9 +2332,7 @@ Function AdjacentRange(ByVal columnName As String, ByVal worksheetName As String
     Dim validation As String
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
 
-    If validation <> "" Then
-        Call LogBeginning(methodName, GetTickCount64(), logConclusionData, """" & columnName & """" & ", " & """" & worksheetName & """", validation)
-    End If
+    If validation <> "" Then Call LogOnFailure(methodName, validation, """" & columnName & """" & ", " & """" & worksheetName & """")
 
     Dim columnLetter As String
 
@@ -2303,7 +2344,6 @@ End Function
 Function ContainsCriteria(ByVal columnName As String, ByVal worksheetName As String) As String
     Const methodName As String = "ContainsCriteria"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -2313,9 +2353,7 @@ Function ContainsCriteria(ByVal columnName As String, ByVal worksheetName As Str
     Dim validation As String
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
 
-    If validation <> "" Then
-        Call LogBeginning(methodName, GetTickCount64(), logConclusionData, """" & columnName & """" & ", " & """" & worksheetName & """", validation)
-    End If
+    If validation <> "" Then Call LogOnFailure(methodName, validation, """" & columnName & """" & ", " & """" & worksheetName & """")
 
     Dim columnLetter As String
 
@@ -2327,7 +2365,6 @@ End Function
 Function DataRange(ByVal columnName As String, ByVal worksheetName As String) As String
     Const methodName As String = "DataRange"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -2337,9 +2374,7 @@ Function DataRange(ByVal columnName As String, ByVal worksheetName As String) As
     Dim validation As String
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
 
-    If validation <> "" Then
-        Call LogBeginning(methodName, GetTickCount64(), logConclusionData, """" & columnName & """" & ", " & """" & worksheetName & """", validation)
-    End If
+    If validation <> "" Then Call LogOnFailure(methodName, validation, """" & columnName & """" & ", " & """" & worksheetName & """")
 
     Dim columnLetter As String
     Dim lastUsedRowNumber As Long
@@ -2353,7 +2388,6 @@ End Function
 Function StartCell(ByVal columnName As String, ByVal worksheetName As String) As String
     Const methodName As String = "StartCell"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -2363,9 +2397,7 @@ Function StartCell(ByVal columnName As String, ByVal worksheetName As String) As
     Dim validation As String
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
 
-    If validation <> "" Then
-        Call LogBeginning(methodName, GetTickCount64(), logConclusionData, """" & columnName & """" & ", " & """" & worksheetName & """", validation)
-    End If
+    If validation <> "" Then Call LogOnFailure(methodName, validation, """" & columnName & """" & ", " & """" & worksheetName & """")
 
     Dim columnLetter As String
 
@@ -2401,15 +2433,35 @@ Private Sub ApplyConsolasAfterFirstColonAndSpace(ByVal targetCells As Range)
     Next currentCell
 End Sub
 
+Private Sub CaptureQpcAndUtcTimestamp(ByRef qpcMidpoint As LongLong, ByRef utcTimestamp As String)
+    Dim qpcPre As LongLong
+    Dim qpcPost As LongLong
+    Dim preciseFileTimeValue As LongLong
+    Dim systemTime As SystemTimeStructure
+    Dim microseconds As LongLong
+
+    Call QueryPerformanceCounter(qpcPre)
+    Call GetSystemTimePreciseAsFileTime(preciseFileTimeValue)
+    Call QueryPerformanceCounter(qpcPost)
+
+    qpcMidpoint = qpcPre + (qpcPost - qpcPre) \ 2
+
+    Call FileTimeToSystemTime(preciseFileTimeValue, systemTime)
+    microseconds = (preciseFileTimeValue \ 10) Mod 1000000
+
+    utcTimestamp = Format$(systemTime.year, "0000") & "-" & Format$(systemTime.month, "00") & "-" & Format$(systemTime.day, "00") & " " & _
+        Format$(systemTime.hour, "00") & ":" & Format$(systemTime.minute, "00") & ":" & Format$(systemTime.second, "00") & "." & Format$(microseconds, "000000")
+End Sub
+
 ' ************ '
 ' Formatting   '
 ' ************ '
 
 Sub ApplyCellStyleToColumnOnWorksheet(ByVal cellStyle As String, ByVal columnName As String, ByVal worksheetName As String) ' Repeat Support: columnName, worksheetName, columnName + worksheetName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "ApplyCellStyleToColumnOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim columnNames As Variant
     Dim worksheetNames As Variant
@@ -2432,7 +2484,7 @@ Sub ApplyCellStyleToColumnOnWorksheet(ByVal cellStyle As String, ByVal columnNam
             Call RegisterMethod("ByVal cellStyle As String, ByVal columnNames As String, ByVal worksheetNames As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, """" & cellStyle & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & cellStyle & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """")
 
         Dim columnNameIndex As Long
         Dim worksheetNameIndex As Long
@@ -2460,7 +2512,7 @@ Sub ApplyCellStyleToColumnOnWorksheet(ByVal cellStyle As String, ByVal columnNam
             Next worksheetNameIndex
         End If
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -2480,7 +2532,7 @@ Sub ApplyCellStyleToColumnOnWorksheet(ByVal cellStyle As String, ByVal columnNam
     Dim validation As String
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & cellStyle & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & cellStyle & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
 
@@ -2489,7 +2541,7 @@ Sub ApplyCellStyleToColumnOnWorksheet(ByVal cellStyle As String, ByVal columnNam
     validation = "Parameter """ & "cellStyle" & """ failed validation. Cell style can't be found."
     If cellStyles.Exists(cellStyle) Then
         If CellStyleExists(cellStyle) = False And CellStyleExists(cellStyles(cellStyle)) = False Then
-            Call LogConclusion("Failed", logConclusionData, validation)
+            Call LogFailed(operationTrace, validation)
         End If
 
         If CellStyleExists(cellStyle) = False And CellStyleExists(cellStyles(cellStyle)) = True Then
@@ -2497,7 +2549,7 @@ Sub ApplyCellStyleToColumnOnWorksheet(ByVal cellStyle As String, ByVal columnNam
         End If
     Else
         If CellStyleExists(cellStyle) = False Then
-            Call LogConclusion("Failed", logConclusionData, validation)
+            Call LogFailed(operationTrace, validation)
         End If
     End If
 
@@ -2518,14 +2570,14 @@ Sub ApplyCellStyleToColumnOnWorksheet(ByVal cellStyle As String, ByVal columnNam
         End With
     End If
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 Sub ColorWorksheet(ByVal colorName As String, ByRef colorDictionary As Object, ByVal colorDictionaryVariableName As String, ByVal worksheetName As String) ' Repeat Support: worksheetName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "ColorWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
@@ -2541,7 +2593,7 @@ Sub ColorWorksheet(ByVal colorName As String, ByRef colorDictionary As Object, B
             Call RegisterMethod("ByVal colorName As String, Withheld ByRef colorDictionary As Object, ByVal colorDictionaryVariableName As String, ByVal worksheetName As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, """" & colorName & """" & ", " & """" & colorDictionaryVariableName & """" & ", " & """" & worksheetName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & colorName & """" & ", " & """" & colorDictionaryVariableName & """" & ", " & """" & worksheetName & """")
 
         Dim worksheetNameIndex As Long
 
@@ -2551,7 +2603,7 @@ Sub ColorWorksheet(ByVal colorName As String, ByRef colorDictionary As Object, B
             Call ColorWorksheet(colorName, colorDictionary, colorDictionaryVariableName, worksheetName)
         Next worksheetNameIndex
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -2569,7 +2621,7 @@ Sub ColorWorksheet(ByVal colorName As String, ByRef colorDictionary As Object, B
     Call ValidateRequiredText(colorDictionaryVariableName, "colorDictionaryVariableName", validation, 1, 255)
     Call ValidateWorksheet(worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & colorName & """" & ", " & """" & colorDictionaryVariableName & """" & ", " & """" & worksheetName & """" & ", " & """""", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & colorName & """" & ", " & """" & colorDictionaryVariableName & """" & ", " & """" & worksheetName & """" & ", " & """""", validation)
 
     Dim worksheet As Worksheet
     Dim hex As String
@@ -2579,11 +2631,11 @@ Sub ColorWorksheet(ByVal colorName As String, ByRef colorDictionary As Object, B
     Set worksheet = mainWorkbook.Worksheets(worksheetName)
 
     If TypeName(colorDictionary) <> "Dictionary" Then
-        Call LogConclusion("Failed", logConclusionData, "Passed in colorDictionary is not a dictionary as expected.")
+        Call LogFailed(operationTrace, "Passed in colorDictionary is not a dictionary as expected.")
     End If
 
     If colorDictionary.Exists(colorName) = False Then
-        Call LogConclusion("Failed", logConclusionData, "Color not found in colorDictionary.")
+        Call LogFailed(operationTrace, "Color not found in colorDictionary.")
     End If
 
     On Error GoTo ColorWorksheetError
@@ -2595,23 +2647,23 @@ Sub ColorWorksheet(ByVal colorName As String, ByRef colorDictionary As Object, B
     Dim logArgumentsCell As Range
     Dim logArgumentsCellValue As String
 
-    Set logArgumentsCell = logWorksheet.Cells(logConclusionData.operationSequenceNumber, 2)
+    Set logArgumentsCell = logWorksheet.Cells(operationTrace.operationSequenceNumber, 2)
     logArgumentsCellValue = logArgumentsCell.Value
 
     logArgumentsCell.Value = Left$(logArgumentsCellValue, Len(logArgumentsCellValue) - 1) & hex & """"
     logArgumentsCell.Characters(Start:=Len(logArgumentsCell.Value) - 7, Length:=7).Font.Color = color
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
     Exit Sub
 ColorWorksheetError:
-    Call LogConclusion("Failed", logConclusionData, "Error " & Err.Number & ": " & Err.Description)
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 Sub CreateColorDictionaryFromColumnsOnWorksheet(ByRef colorDictionary As Object, ByVal colorDictionaryVariableName As String, ByVal colorColumnName As String, ByVal hexColumnName As String, ByVal worksheetName As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "CreateColorDictionaryFromColumnsOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -2623,10 +2675,10 @@ Sub CreateColorDictionaryFromColumnsOnWorksheet(ByRef colorDictionary As Object,
     Call ValidateColumnOnWorksheet(colorColumnName, "colorColumnName", worksheetName, "worksheetName", validation)
     Call ValidateColumnOnWorksheet(hexColumnName, "hexColumnName", worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & colorDictionaryVariableName & """" & ", " & """" & colorColumnName & """" & ", " & """" & hexColumnName & """" & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & colorDictionaryVariableName & """" & ", " & """" & colorColumnName & """" & ", " & """" & hexColumnName & """" & ", " & """" & worksheetName & """", validation)
 
     If colorDictionary Is Nothing = False Then
-        Call LogConclusion("Failed", logConclusionData, "colorDictionary already assigned, unable to proceed.")
+        Call LogFailed(operationTrace, "colorDictionary already assigned, unable to proceed.")
     End If
 
     Dim worksheet As Worksheet
@@ -2644,7 +2696,7 @@ Sub CreateColorDictionaryFromColumnsOnWorksheet(ByRef colorDictionary As Object,
     hexColumnLetter = FindColumnLetterOnWorksheet(hexColumnName, worksheetName)
 
     If lastUsedRowNumber = 1 Then
-        Call LogConclusion("Failed", logConclusionData, "No data available in worksheet.")
+        Call LogFailed(operationTrace, "No data available in worksheet.")
     End If
 
     Set colorDataRange = worksheet.Range(colorColumnLetter & "2:" & colorColumnLetter & lastUsedRowNumber)
@@ -2679,13 +2731,13 @@ Sub CreateColorDictionaryFromColumnsOnWorksheet(ByRef colorDictionary As Object,
         If Len(colorLabel) = 0 And Len(hexadecimalColor) = 0 Then
             ' Sheet last row is below these columns.
         ElseIf Len(colorLabel) = 0 Then
-            Call LogConclusion("Failed", logConclusionData, "Row " & CStr(rowIndex + 1) & " Color is missing data.")
+            Call LogFailed(operationTrace, "Row " & CStr(rowIndex + 1) & " Color is missing data.")
         ElseIf Len(hexadecimalColor) = 0 Then
-            Call LogConclusion("Failed", logConclusionData, "Row " & CStr(rowIndex + 1) & " Hex is missing data.")
+            Call LogFailed(operationTrace, "Row " & CStr(rowIndex + 1) & " Hex is missing data.")
         ElseIf Left$(colorLabel, 1) = " " Then
-            Call LogConclusion("Failed", logConclusionData, "Row " & CStr(rowIndex + 1) & " Color starts with a space.")
+            Call LogFailed(operationTrace, "Row " & CStr(rowIndex + 1) & " Color starts with a space.")
         ElseIf Right$(colorLabel, 1) = " " Then
-            Call LogConclusion("Failed", logConclusionData, "Row " & CStr(rowIndex + 1) & " Color ends with a space.")
+            Call LogFailed(operationTrace, "Row " & CStr(rowIndex + 1) & " Color ends with a space.")
         Else
             Dim redComponent As Long
             Dim greenComponent As Long
@@ -2697,11 +2749,11 @@ Sub CreateColorDictionaryFromColumnsOnWorksheet(ByRef colorDictionary As Object,
 
             If Len(validation) > 0 Then
                 validation = Replace(validation, "Parameter """, "Variable """)
-                Call LogConclusion("Failed", logConclusionData, validation)
+                Call LogFailed(operationTrace, validation)
             End If
 
             If colorDictionary.Exists(colorLabel) = True Then
-                Call LogConclusion("Failed", logConclusionData, "Duplicate color label """ & colorLabel & """.")
+                Call LogFailed(operationTrace, "Duplicate color label """ & colorLabel & """.")
             End If
 
             redComponent = CLng("&H" & Mid$(hexadecimalColor, 2, 2))
@@ -2722,17 +2774,17 @@ Sub CreateColorDictionaryFromColumnsOnWorksheet(ByRef colorDictionary As Object,
     Next rowIndex
 
     If colorDictionary.Count = 0 Then
-        Call LogConclusion("Failed", logConclusionData, "No color rows were loaded.")
+        Call LogFailed(operationTrace, "No color rows were loaded.")
     End If
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 Sub FormatCoreWorksheet(ByVal worksheetName As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "FormatCoreWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -2743,7 +2795,7 @@ Sub FormatCoreWorksheet(ByVal worksheetName As String)
     Call ValidateWorksheet(worksheetName, "worksheetName", validation)
     Call ValidateWhitelist(worksheetName, "worksheetName", Array("About", "Log", "Run Status"), validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
 
@@ -2769,7 +2821,7 @@ Sub FormatCoreWorksheet(ByVal worksheetName As String)
             .Range("ReportName").Font.Bold = True
             .Range("TemplateVersion").Font.Bold = True
 
-            Call ApplyBoldBeforeFirstColon(Union(.Range("FoundationCheckpoints"), .Range("AugmentationCheckpoints"), .Range("DependenciesList"), .Range("CreationDate"), .Range("EditionName"), .Range("DurationMilliseconds"), .Range("LogSummary")))
+            Call ApplyBoldBeforeFirstColon(Union(.Range("FoundationCheckpoints"), .Range("AugmentationCheckpoints"), .Range("DependenciesList"), .Range("CreationDate"), .Range("EditionName"), .Range("TotalDuration"), .Range("LogSummary")))
         End With
     End If
 
@@ -2782,11 +2834,11 @@ Sub FormatCoreWorksheet(ByVal worksheetName As String)
                 Call SetFrozenPanesOnWorksheet(1, 0, "Log")
             End If
 
-            If .Columns("A").ColumnWidth <> 50.14 Or .Columns("B").ColumnWidth <> 75.86 Or .Columns("C").ColumnWidth <> 6.14 Or .Columns("D").ColumnWidth <> 8.71 Or .Columns("E").ColumnWidth <> 8.71 Or .Columns("F").ColumnWidth <> 10.43 Then
+            If .Columns("A").ColumnWidth <> 50.14 Or .Columns("B").ColumnWidth <> 74.14 Or .Columns("C").ColumnWidth <> 6.14 Or .Columns("D").ColumnWidth <> 10.43 Or .Columns("E").ColumnWidth <> 8.71 Or .Columns("F").ColumnWidth <> 10.43 Then
                 .Columns("A").ColumnWidth = 50.14
-                .Columns("B").ColumnWidth = 75.86
+                .Columns("B").ColumnWidth = 74.14
                 .Columns("C").ColumnWidth = 6.14
-                .Columns("D").ColumnWidth = 8.71
+                .Columns("D").ColumnWidth = 10.43
                 .Columns("E").ColumnWidth = 8.71
                 .Columns("F").ColumnWidth = 10.43
             End If
@@ -2797,7 +2849,7 @@ Sub FormatCoreWorksheet(ByVal worksheetName As String)
         End If
 
         If worksheet.Range("D2").Style <> "Integer" Then
-            Call ApplyCellStyleToColumnOnWorksheet("Integer", "Tick Count", "Log")
+            Call ApplyCellStyleToColumnOnWorksheet("Integer", "Elapsed", "Log")
         End If
 
         If worksheet.Range("E2").Style <> "Integer" Then
@@ -2817,9 +2869,9 @@ Sub FormatCoreWorksheet(ByVal worksheetName As String)
 
             .Range("A4:A8").VerticalAlignment = xlTop
             .Range("A1:A12").WrapText = True
-            
+
             Call ApplyBoldBeforeFirstColon(.Range("A1:A28"))
-            Call ApplyConsolasAfterFirstColonAndSpace(Union(.Range("A19"), .Range("A22:A24"), .Range("A26:A27")))
+            Call ApplyConsolasAfterFirstColonAndSpace(Union(.Range("A20"), .Range("A23:A25"), .Range("A27")))
 
             .Range("A8").Characters(Start:=InStrRev(.Range("A8").Value, " ") + 1).Font.Name = "Consolas"
             Union(.Range("C11"), .Range("C12"), .Range("C17"), .Range("C20"), .Range("C23"), .Range("E4"), .Range("E13"), .Range("E17")).Style = "Integer"
@@ -2831,14 +2883,14 @@ Sub FormatCoreWorksheet(ByVal worksheetName As String)
         End With
     End If
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 Sub NormalizeLayoutOnWorksheet(ByVal worksheetName As String) ' Repeat Support: worksheetName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "NormalizeLayoutOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
@@ -2854,7 +2906,7 @@ Sub NormalizeLayoutOnWorksheet(ByVal worksheetName As String) ' Repeat Support: 
             Call RegisterMethod("ByVal worksheetNames As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, """" & worksheetName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & worksheetName & """")
 
         Dim worksheetNameIndex As Long
 
@@ -2864,7 +2916,7 @@ Sub NormalizeLayoutOnWorksheet(ByVal worksheetName As String) ' Repeat Support: 
             Call NormalizeLayoutOnWorksheet(worksheetName)
         Next worksheetNameIndex
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -2883,7 +2935,7 @@ Sub NormalizeLayoutOnWorksheet(ByVal worksheetName As String) ' Repeat Support: 
     Dim validation As String
     Call ValidateWorksheet(worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & worksheetName & """", validation)
 
     Dim settings As Object
     Dim worksheet As Worksheet
@@ -2908,7 +2960,7 @@ Sub NormalizeLayoutOnWorksheet(ByVal worksheetName As String) ' Repeat Support: 
 
     If settings("Header Style")("Value") = True Then
         If CellStyleExists("Header") = False Then
-            Call LogConclusion("Failed", logConclusionData, "Cell style Header not found.")
+            Call LogFailed(operationTrace, "Cell style Header not found.")
         End If
 
         If worksheet.Range(lastUsedColumnLetter & "1").Value <> "" Then
@@ -2918,14 +2970,14 @@ Sub NormalizeLayoutOnWorksheet(ByVal worksheetName As String) ' Repeat Support: 
         End If
     End If
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 Sub SetFrozenPanesOnWorksheet(ByVal frozenRowCount As Long, ByVal frozenColumnCount As Long, ByVal worksheetName As String) ' Repeat Support: worksheetName. '
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "SetFrozenPanesOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
@@ -2941,7 +2993,7 @@ Sub SetFrozenPanesOnWorksheet(ByVal frozenRowCount As Long, ByVal frozenColumnCo
             Call RegisterMethod("ByVal frozenRowCount As Long, ByVal frozenColumnCount As Long, ByVal worksheetNames As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogBeginning("Repeat" & methodName, tickCount, logConclusionData, frozenRowCount & ", " & frozenColumnCount & ", " & """" & worksheetName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, frozenRowCount & ", " & frozenColumnCount & ", " & """" & worksheetName & """")
 
         Dim worksheetNameIndex As Long
 
@@ -2951,7 +3003,7 @@ Sub SetFrozenPanesOnWorksheet(ByVal frozenRowCount As Long, ByVal frozenColumnCo
             Call SetFrozenPanesOnWorksheet(frozenRowCount, frozenColumnCount, worksheetName)
         Next worksheetNameIndex
 
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
         Exit Sub
     End If
 
@@ -2967,7 +3019,7 @@ Sub SetFrozenPanesOnWorksheet(ByVal frozenRowCount As Long, ByVal frozenColumnCo
     Dim validation As String
     Call ValidateWorksheet(worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, frozenRowCount & ", " & frozenColumnCount & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, frozenRowCount & ", " & frozenColumnCount & ", " & """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
 
@@ -3004,11 +3056,11 @@ Sub SetFrozenPanesOnWorksheet(ByVal frozenRowCount As Long, ByVal frozenColumnCo
         targetWindow.FreezePanes = True
 
         If targetWindow.FreezePanes = False Then
-            Call LogConclusion("Failed", logConclusionData, "Freeze Panes was not set.")
+            Call LogFailed(operationTrace, "Freeze Panes was not set.")
         End If
     End If
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 ' Functions: Formatting '
@@ -3018,17 +3070,17 @@ End Sub
 ' ************ '
 
 Sub CreateAboutWorksheet()
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "CreateAboutWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
         Call RegisterMethod("", methodName, "Logging")
     End If
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, "")
+    Call LogStart(methodName, qpcReading, operationTrace, "")
 
     Dim namedRanges As Object
     Set namedRanges = CreateObject("Scripting.Dictionary")
@@ -3048,7 +3100,7 @@ Sub CreateAboutWorksheet()
     namedRanges("DependenciesList")        = NamedRangeExists("DependenciesList")
     namedRanges("CreationDate")            = NamedRangeExists("CreationDate")
     namedRanges("EditionName")             = NamedRangeExists("EditionName")
-    namedRanges("DurationMilliseconds")    = NamedRangeExists("DurationMilliseconds")
+    namedRanges("TotalDuration")           = NamedRangeExists("TotalDuration")
     namedRanges("LogSummary")              = NamedRangeExists("LogSummary")
 
     If WorksheetExists("About") = False Then
@@ -3067,7 +3119,7 @@ Sub CreateAboutWorksheet()
         If namedRanges("DependenciesList") = True Then mainWorkbook.Names("DependenciesList").Delete
         If namedRanges("CreationDate") = True Then mainWorkbook.Names("CreationDate").Delete
         If namedRanges("EditionName") = True Then mainWorkbook.Names("EditionName").Delete
-        If namedRanges("DurationMilliseconds") = True Then mainWorkbook.Names("DurationMilliseconds").Delete
+        If namedRanges("TotalDuration") = True Then mainWorkbook.Names("TotalDuration").Delete
         If namedRanges("LogSummary") = True Then mainWorkbook.Names("LogSummary").Delete
 
         Set aboutWorksheet = mainWorkbook.Worksheets.Add(Before:=mainWorkbook.Worksheets(mainWorkbook.Worksheets.Count))
@@ -3077,7 +3129,7 @@ Sub CreateAboutWorksheet()
 
         If namedRanges("ReportName") = True And namedRanges("TemplateVersion") = True And namedRanges("FoundationCheckpoints") = True And namedRanges("AugmentationCheckpoints") = True And _
         namedRanges("ReportVision") = True And NamedRangeExists("DependenciesList") = True And namedRanges("CreationDate") = True And namedRanges("EditionName") = True And _
-        namedRanges("DurationMilliseconds") = True And namedRanges("LogSummary") = True And namedRanges("ReportDetails") = False And namedRanges("TemplateDetails") = False And _
+        namedRanges("TotalDuration") = True And namedRanges("LogSummary") = True And namedRanges("ReportDetails") = False And namedRanges("TemplateDetails") = False And _
         namedRanges("ProgressionStatus") = False And namedRanges("AugmentationModules") = False And namedRanges("RetrievedDate") = False And namedRanges("ScriptDuration") = False Then
 
             If aboutWorksheet.Range("TemplateVersion").Value = "Spreadsheet Operations Template (" & templateVersion & ")" Then
@@ -3085,12 +3137,12 @@ Sub CreateAboutWorksheet()
                     aboutWorksheet.Visible = xlSheetVisible
                 End If
 
-                Call LogConclusion("Skipped", logConclusionData)
+                Call LogSkipped(operationTrace)
                 Exit Sub
             End If
         End If
     End If
-    
+
     If namedRanges("ReportDetails") = True Then mainWorkbook.Names("ReportDetails").Delete
     If namedRanges("TemplateDetails") = True Then mainWorkbook.Names("TemplateDetails").Delete
     If namedRanges("ProgressionStatus") = True Then mainWorkbook.Names("ProgressionStatus").Delete
@@ -3106,7 +3158,7 @@ Sub CreateAboutWorksheet()
     If namedRanges("DependenciesList") = False Then mainWorkbook.Names.Add Name:="DependenciesList", RefersTo:="=About!$B$3"
     If namedRanges("CreationDate") = False Then mainWorkbook.Names.Add Name:="CreationDate", RefersTo:="=About!$C$1"
     If namedRanges("EditionName") = False Then mainWorkbook.Names.Add Name:="EditionName", RefersTo:="=About!$C$2"
-    If namedRanges("DurationMilliseconds") = False Then mainWorkbook.Names.Add Name:="DurationMilliseconds", RefersTo:="=About!$C$3"
+    If namedRanges("TotalDuration") = False Then mainWorkbook.Names.Add Name:="TotalDuration", RefersTo:="=About!$C$3"
     If namedRanges("LogSummary") = False Then mainWorkbook.Names.Add Name:="LogSummary", RefersTo:="=About!$C$4"
 
     With aboutWorksheet
@@ -3120,7 +3172,7 @@ Sub CreateAboutWorksheet()
             legacyRetrievedDate = GetAboutNamedRange("Creation Date")
             Call SetAboutNamedRange(Right(legacyRetrievedDate, 4) & "-" & Mid(legacyRetrievedDate, 4, 2) & "-" & Left(legacyRetrievedDate, 2), "Creation Date")
 
-            .Range("DurationMilliseconds").Value = "Duration (Milliseconds): 0."
+            .Range("TotalDuration").Value = "Total Duration: 00:00:00.000000."
             .Range("LogSummary").Value = "Log Summary: 0 Runs. 0 Checkpoints. 0 Rows."
         End If
 
@@ -3161,7 +3213,7 @@ Sub CreateAboutWorksheet()
             If .Range("EditionName").Value = "" Then .Range("EditionName").Value = "Edition Name: N/A."
         End If
 
-        If .Range("DurationMilliseconds").Value = "" Then .Range("DurationMilliseconds").Value = "Duration (Milliseconds): 0."
+        If .Range("TotalDuration").Value = "" Then .Range("TotalDuration").Value = "Total Duration: 00:00:00.000000."
         If .Range("LogSummary").Value = "" Then .Range("LogSummary").Value = "Log Summary: 0 Runs. 0 Checkpoints. 0 Rows."
 
         If .Range("B2").MergeArea.Cells.Count = 1 Then
@@ -3173,21 +3225,21 @@ Sub CreateAboutWorksheet()
         End If
     End With
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 Sub CreateRunStatusWorksheet()
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "CreateRunStatusWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
         Call RegisterMethod("", methodName, "Logging")
     End If
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, "")
+    Call LogStart(methodName, qpcReading, operationTrace, "")
 
     If WorksheetExists("Run Status") = True Then
         mainWorkbook.Worksheets("Run Status").Delete
@@ -3202,10 +3254,9 @@ Sub CreateRunStatusWorksheet()
 
         .Range("A13").Resize(16).Value = Application.Transpose(Array( _
             "Run Identifier: " & environment("Run Identifier"), "Computer Name: " & environment("Computer Name"), "Username: " & environment("Username"), "Display Resolution: " & environment("Display Resolution"), _
-            "DPI Scale: " & environment("DPI Scale"), "Operating System: " & environment("Operating System"), "User Interface Language Code Identifier: " & environment("User Interface Language Code Identifier"), _
-            "Time Zone Key Name: " & environment("Time Zone Key Name"), "Time Zone UTC Offset: " & environment("Time Zone UTC Offset"), "QPC Frequency: " & environment("QPC Frequency"), _
-            "Base QPC: " & report("Base QPC"), "Base Tick Count: " & baseTickCount, "Base UTC Timestamp: " & report("Base UTC Timestamp"), _
-            "Telemetry QPC: " & telemetry("QPC Midpoint Timestamp"), "Telemetry Tick Count: " & telemetry("Tick Count"), "Telemetry UTC Timestamp: " & telemetry("UTC Timestamp Precise")))
+            "DPI Scale: " & environment("DPI Scale"), "Operating System: " & environment("Operating System"), "Excel Version: " & environment("Excel Version"), "User Interface Language Code Identifier: " & environment("User Interface Language Code Identifier"), _
+            "Time Zone Key Name: " & environment("Time Zone Key Name"), "Time Zone UTC Offset: " & environment("Time Zone UTC Offset"), "QPC Frequency: " & environment("QPC Frequency"), "Telemetry Sequence Number: " & telemetry("Telemetry Sequence Number"), _
+            "Telemetry QPC: " & telemetry("QPC Midpoint Timestamp"), "Telemetry UTC Timestamp: " & telemetry("UTC Timestamp Precise"), "Base QPC: " & baseQpc, "Base UTC Timestamp: " & baseUtcTimestamp))
 
         .Range("B1").Resize(28).Value = Application.Transpose(Array( _
             "Brackets and Braces", "Left Brace", "Left Bracket", "Lower Case Column Letter", "Lower Case Row Letter", "Right Brace", "Right Bracket", "Upper Case Column Letter", "Upper Case Row Letter", _
@@ -3254,21 +3305,21 @@ Sub CreateRunStatusWorksheet()
         Call runStatusWorksheet.Hyperlinks.Add(Anchor:=runStatusWorksheet.Range(cellAddresses(cellAddressIndex)), Address:="https://learn.microsoft.com/en-us/office/vba/api/excel.application.international#remarks")
     Next cellAddressIndex
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 Sub LogCheckpoint(ByVal checkpointType As String, ByVal checkpointName As String, ByVal checkpointStatus As String, ByVal reportName As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong
     Const methodName As String = "LogCheckpoint"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
+    Dim utcTimestamp As String
 
-    Dim qpc As Currency: Call QueryPerformanceCounter(qpc)
-    Dim utcTimestamp As String: utcTimestamp = GetUtcTimestamp()
+    Call CaptureQpcAndUtcTimestamp(qpcReading, utcTimestamp)
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
-        Call RegisterMethod("ByVal checkpointType As String, ByVal checkpointName As String, ByVal checkpointStatus As String, ByVal reportName As String, Context qpc As Double, Context utcTimestamp As String", methodName, "Logging")
+        Call RegisterMethod("ByVal checkpointType As String, ByVal checkpointName As String, ByVal checkpointStatus As String, ByVal reportName As String, Context qpcReading As LongLong, Context utcTimestamp As String", methodName, "Logging")
     End If
 
     If checkpointStatus = "Conclusion" Then
@@ -3297,16 +3348,13 @@ Sub LogCheckpoint(ByVal checkpointType As String, ByVal checkpointName As String
     Call ValidateWhitelist(checkpointType, "checkpointType", Array("Foundation", "Augmentation"), validation)
     Call ValidateWhitelist(checkpointStatus, "checkpointStatus", Array("Beginning", "Conclusion"), validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & checkpointType & """" & ", " & """" & checkpointName & """" & ", " & """" & checkpointStatus & """" & ", " & """" & reportName & """" & ", " & _
-        CDbl(qpc * 10000) & ", " & """" & utcTimestamp & """", validation)
-
-    Static checkpointBeginningTickCount As Double
+    Call LogStart(methodName, qpcReading, operationTrace, """" & checkpointType & """" & ", " & """" & checkpointName & """" & ", " & """" & checkpointStatus & """" & ", " & """" & reportName & """" & ", " & qpcReading & ", " & """" & utcTimestamp & """", validation)
 
     With runStatusWorksheet
-        .Range("A1").Value = "Declaration: " & methodRegistry(logConclusionData.methodName)("Declaration")
-        .Range("A4").Value = "Parameters: " & methodRegistry(logConclusionData.methodName)("Parameters")
-        .Range("A5").Value = "Arguments: " & logConclusionData.arguments      
-        .Range("A8").Value = "Date Runtime: " & utcTimestamp & " (UTC), " & CDbl(qpc * 10000)
+        .Range("A1").Value = "Declaration: " & methodRegistry(operationTrace.methodName)("Declaration")
+        .Range("A4").Value = "Parameters: " & methodRegistry(operationTrace.methodName)("Parameters")
+        .Range("A5").Value = "Arguments: " & operationTrace.arguments
+        .Range("A8").Value = "Date Runtime: " & utcTimestamp & " (UTC), " & qpcReading
 
         .Range("A4").Font.Size = 10
         .Range("A4").Characters(Start:=13).Font.Size = 8
@@ -3314,7 +3362,7 @@ Sub LogCheckpoint(ByVal checkpointType As String, ByVal checkpointName As String
         Call ApplyBoldBeforeFirstColon(.Range("A1:A8"))
 
         Dim lastSpacePosition As Long
-        
+
         lastSpacePosition = InStrRev(.Range("A8").Value, " ")
         If lastSpacePosition > 0 Then
             .Range("A8").Characters(Start:=lastSpacePosition + 1).Font.Name = "Consolas"
@@ -3322,7 +3370,7 @@ Sub LogCheckpoint(ByVal checkpointType As String, ByVal checkpointName As String
     End With
 
     If checkpointStatus = "Beginning" Then
-        checkpointBeginningTickCount = logConclusionData.tickCount
+        report("Checkpoint Beginning QPC") = qpcReading
 
         With runStatusWorksheet
             If .Range("A7").Value = "Checkpoints: N/A" Then
@@ -3331,8 +3379,7 @@ Sub LogCheckpoint(ByVal checkpointType As String, ByVal checkpointName As String
                 .Range("A7").Value = Left$(.Range("A7").Value, Len(.Range("A7").Value) - 1) & ", " & checkpointName
             End If
 
-            .Range("A7").Font.Bold = False
-            .Range("A7").Characters(Start:=1, Length:=11).Font.Bold = True
+            Call ApplyBoldBeforeFirstColon(.Range("A7"))
 
             .Range("A9").Value = ""
             .Range("A9").Font.Bold = False
@@ -3356,12 +3403,12 @@ Sub LogCheckpoint(ByVal checkpointType As String, ByVal checkpointName As String
     mainWorkbook.Activate
     logWorksheet.Activate
 
-    With mainWorkbook.Worksheets("Log").Range("A" & logConclusionData.operationSequenceNumber & ":B" & logConclusionData.operationSequenceNumber)
+    With mainWorkbook.Worksheets("Log").Range("A" & operationTrace.operationSequenceNumber & ":B" & operationTrace.operationSequenceNumber)
         .Font.Color = checkpointColorCode
         .Select
     End With
 
-    ActiveWindow.ScrollRow = logConclusionData.operationSequenceNumber - ActiveWindow.VisibleRange.Rows.Count + 2
+    ActiveWindow.ScrollRow = operationTrace.operationSequenceNumber - ActiveWindow.VisibleRange.Rows.Count + 2
     If ActiveWindow.ScrollRow < 1 Then ActiveWindow.ScrollRow = 1
 
     If checkpointStatus = "Conclusion" Then
@@ -3376,30 +3423,33 @@ Sub LogCheckpoint(ByVal checkpointType As String, ByVal checkpointName As String
         With runStatusWorksheet
             .Range("A7").Value = .Range("A7").Value & "."
 
-            .Range("A7").Font.Bold = False
-            .Range("A7").Characters(Start:=1, Length:=11).Font.Bold = True
+            Call ApplyBoldBeforeFirstColon(.Range("A7"))
         End With
     End If
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 
     If checkpointStatus = "Conclusion" Then
-        Dim durationRange As Range
-        Dim durationMilliseconds As Double
-        Set durationRange = logWorksheet.Cells(logConclusionData.operationSequenceNumber, 5)
-        durationMilliseconds = (logConclusionData.tickCount + durationRange.Value) - checkpointBeginningTickCount
+        Dim checkpointEndQpc As LongLong
+        Dim checkpointEndUtcTimestamp As String
+        Dim durationMicroseconds As LongLong
+        Dim totalRunMicroseconds As LongLong
 
-        Call SetAboutNamedRange(CStr(durationMilliseconds), "Duration (Milliseconds)")
+        Call CaptureQpcAndUtcTimestamp(checkpointEndQpc, checkpointEndUtcTimestamp)
+        durationMicroseconds = ((checkpointEndQpc - report("Checkpoint Beginning QPC")) * 1000000^) \ qpcFrequency
+        totalRunMicroseconds = ((checkpointEndQpc - baseQpc) * 1000000^) \ qpcFrequency
+
+        Call SetAboutNamedRange(CStr(durationMicroseconds), "Total Duration")
 
         With runStatusWorksheet
-            .Range("A9").Value = "Success Output: The run started at " & report("Base UTC Timestamp") & " (UTC) and finished successfully at " & utcTimestamp & " (UTC). The entire run took " & (logConclusionData.tickCount + durationRange.Value) & " milliseconds."
-            .Range("A9").Font.Bold = False
-            .Range("A9").Characters(Start:=1, Length:=14).Font.Bold = True
+            .Range("A9").Value = "Success Output: The run started at " & baseUtcTimestamp & " (UTC) and finished successfully at " & checkpointEndUtcTimestamp & " (UTC). Run duration: " & ConvertMicrosecondsToDuration(totalRunMicroseconds) & "."
+
+            Call ApplyBoldBeforeFirstColon(.Range("A9"))
         End With
 
         mainWorkbook.Worksheets("Log").Visible = xlSheetHidden
 
-        checkpointBeginningTickCount = 0
+        report("Checkpoint Beginning QPC") = 0^
 
         Application.ScreenUpdating = True
         Application.DisplayAlerts = True
@@ -3407,8 +3457,8 @@ Sub LogCheckpoint(ByVal checkpointType As String, ByVal checkpointName As String
     End If
 
     With logWorksheet
-        .Rows(logConclusionData.operationSequenceNumber).RowHeight = 33
-        .Cells(logConclusionData.operationSequenceNumber, 2).WrapText = True
+        .Rows(operationTrace.operationSequenceNumber).RowHeight = 33
+        .Cells(operationTrace.operationSequenceNumber, 2).WrapText = True
     End With
 End Sub
 
@@ -3417,11 +3467,11 @@ If logEngineIsActive = True Then Exit Sub
 
     Const methodName As String = "LogEngine"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
-        Call RegisterMethod("Context templateVersion As String, Context runIdentifier As String, Context qpcFrequency As Double, Context baseQpc As Double, Context baseTickCount As Double, Context baseUtcTimestamp As String", methodName, "Logging")
+        Call RegisterMethod("Context templateVersion As String, Context runIdentifier As String, Context qpcFrequency As LongLong, Context baseQpc As LongLong, Context baseUtcTimestamp As String", methodName, "Logging")
 
         Call ConfigureMethodSetting(methodName, "Configure Core Cell Styles", 1, 0, 1)
         Call ConfigureMethodSetting(methodName, "Add Custom Cell Styles", 1, 0, 1)
@@ -3447,7 +3497,7 @@ If logEngineIsActive = True Then Exit Sub
                 .Delete
             Else
                 Dim logHeaderValues As Variant
-                logHeaderValues = Array("Method", "Arguments", "Depth", "Tick Count", "Duration", "Outcome")
+                logHeaderValues = Array("Method", "Arguments", "Depth", "Elapsed", "Duration", "Status")
 
                 If Join(Application.Index(.Range("A1:F1").Value, 1, 0), "|") = Join(logHeaderValues, "|") Then
                     operationSequenceNumber = CDbl(LastUsedRowNumberOnWorksheet("Log"))
@@ -3465,11 +3515,10 @@ If logEngineIsActive = True Then Exit Sub
         Set logWorksheet = mainWorkbook.Worksheets.Add(After:=mainWorkbook.Worksheets(mainWorkbook.Worksheets.Count))
         logWorksheet.Name = "Log"
 
-        logWorksheet.Cells(1, 1).Resize(1, 6).Value = Array("Method", "Arguments", "Depth", "Tick Count", "Duration", "Outcome")
+        logWorksheet.Cells(1, 1).Resize(1, 6).Value = Array("Method", "Arguments", "Depth", "Elapsed", "Duration", "Status")
     End If
-  
-    Call LogBeginning(methodName, CCur(baseTickCount / 10000), logConclusionData, """" & templateVersion & """" & ", " & """" & environment("Run Identifier") & """" & ", " & _
-        environment("QPC Frequency") & ", " & report("Base QPC") & ", " & baseTickCount & ", " & """" & report("Base UTC Timestamp") & """")
+
+    Call LogStart(methodName, baseQpc, operationTrace, """" & templateVersion & """" & ", " & """" & environment("Run Identifier") & """" & ", " & qpcFrequency & ", " & baseQpc & ", " & """" & baseUtcTimestamp & """")
 
     Dim settings As Object
 
@@ -3477,7 +3526,7 @@ If logEngineIsActive = True Then Exit Sub
 
     If report("Settings").Count <> 0 Then
         Dim settingArray As Variant
-        For Each settingArray In report("Settings")           
+        For Each settingArray In report("Settings")
             Call SetMethodSetting(settingArray(0), settingArray(1), settingArray(2))
         Next settingArray
     End If
@@ -3543,10 +3592,10 @@ If logEngineIsActive = True Then Exit Sub
             Dim cellStyleIndex As Integer
             For cellStyleIndex = mainWorkbook.Styles.Count To 1 Step -1
                 Set cellStyleEntry = mainWorkbook.Styles(cellStyleIndex)
-                
+
                 If cellStyleEntry.Font.Color = 8216726 And cellStyleEntry.Font.Underline = 2 Then
                     Call DeleteCellStyle(cellStyleEntry)
-                    
+
                     Exit For
                 End If
             Next cellStyleIndex
@@ -3626,7 +3675,7 @@ If logEngineIsActive = True Then Exit Sub
         namedRanges("DependenciesList")        = NamedRangeExists("DependenciesList")
         namedRanges("CreationDate")            = NamedRangeExists("CreationDate")
         namedRanges("EditionName")             = NamedRangeExists("EditionName")
-        namedRanges("DurationMilliseconds")    = NamedRangeExists("DurationMilliseconds")
+        namedRanges("TotalDuration")           = NamedRangeExists("TotalDuration")
         namedRanges("LogSummary")              = NamedRangeExists("LogSummary")
 
         Dim currentNamedRangeName As Variant
@@ -3648,10 +3697,10 @@ If logEngineIsActive = True Then Exit Sub
     Call CreateRunStatusWorksheet()
     Set runStatusWorksheet = mainWorkbook.Worksheets("Run Status")
     With runStatusWorksheet
-        .Range("A1").Value = "Declaration: " & methodRegistry(logConclusionData.methodName)("Declaration")
-        .Range("A4").Value = "Parameters: " & methodRegistry(logConclusionData.methodName)("Parameters")
-        .Range("A5").Value = "Arguments: " & logConclusionData.arguments
-        .Range("A8").Value = "Date Runtime: " & report("Base UTC Timestamp") & " (UTC), " & report("Base QPC")
+        .Range("A1").Value = "Declaration: " & methodRegistry(operationTrace.methodName)("Declaration")
+        .Range("A4").Value = "Parameters: " & methodRegistry(operationTrace.methodName)("Parameters")
+        .Range("A5").Value = "Arguments: " & operationTrace.arguments
+        .Range("A8").Value = "Date Runtime: " & baseUtcTimestamp & " (UTC), " & baseQpc
     End With
 
     If settings("Format Log Worksheet")("Value") = True Then
@@ -3684,13 +3733,13 @@ If logEngineIsActive = True Then Exit Sub
 
     logEngineIsActive = True
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 
-    Call SetAboutNamedRange(CStr(logWorksheet.Cells(logConclusionData.operationSequenceNumber, 5).Value), "Duration (Milliseconds)")
+    Call SetAboutNamedRange(CStr(logWorksheet.Cells(operationTrace.operationSequenceNumber, 5).value), "Total Duration")
 
     With logWorksheet
-        .Rows(logConclusionData.operationSequenceNumber).RowHeight = 33
-        .Cells(logConclusionData.operationSequenceNumber, 2).WrapText = True
+        .Rows(operationTrace.operationSequenceNumber).RowHeight = 33
+        .Cells(operationTrace.operationSequenceNumber, 2).WrapText = True
     End With
 End Sub
 
@@ -3699,7 +3748,6 @@ End Sub
 Function ParseMethodArgumentsIntoValues(ByVal argument As String) As Variant
     Const methodName As String = "ParseMethodArgumentsIntoValues"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -3709,15 +3757,16 @@ Function ParseMethodArgumentsIntoValues(ByVal argument As String) As Variant
     Dim textQualifier As String
     Dim argumentLength As Long
     Dim argumentValues() As String
-    Dim collectedValues As Collection
-    Dim unquotedParts As Variant
+    Dim unquotedParts() As String
     Dim partIndex As Long
     Dim valueCount As Long
-    Dim valueIndex As Long
+    Dim valueCapacity As Long
     Dim characterIndex As Long
     Dim scanIndex As Long
+    Dim nextQuoteIndex As Long
     Dim nextCharacter As String
     Dim qualifierCloseIndex As Long
+    Dim delimiterPosition As Long
     Dim currentValue As String
     Dim usedQuotedValue As Boolean
 
@@ -3728,38 +3777,43 @@ Function ParseMethodArgumentsIntoValues(ByVal argument As String) As Variant
         ReDim argumentValues(1 To 1)
         argumentValues(1) = ""
     ElseIf InStr(1, argument, textQualifier, vbBinaryCompare) = 0 Then
-        unquotedParts = Split(argument, delimiter)
-        valueCount = UBound(unquotedParts) - LBound(unquotedParts) + 1
+        unquotedParts = Split(argument, delimiter, -1, vbBinaryCompare)
+        valueCount = UBound(unquotedParts) + 1
         ReDim argumentValues(1 To valueCount)
-        For partIndex = LBound(unquotedParts) To UBound(unquotedParts)
-            argumentValues(partIndex - LBound(unquotedParts) + 1) = unquotedParts(partIndex)
+        For partIndex = 0 To valueCount - 1
+            argumentValues(partIndex + 1) = unquotedParts(partIndex)
         Next partIndex
     Else
-        Set collectedValues = New Collection
+        valueCapacity = 8
+        ReDim argumentValues(1 To valueCapacity)
+        valueCount = 0
+
         characterIndex = 1
         Do While characterIndex <= argumentLength
             usedQuotedValue = False
             qualifierCloseIndex = 0
+
             If Mid$(argument, characterIndex, 1) = textQualifier Then
                 scanIndex = characterIndex + 1
                 Do While scanIndex <= argumentLength
-                    If Mid$(argument, scanIndex, 1) = textQualifier Then
-                        If scanIndex < argumentLength Then
-                            nextCharacter = Mid$(argument, scanIndex + 1, 1)
-                            If nextCharacter = textQualifier Then
-                                scanIndex = scanIndex + 2
-                            ElseIf nextCharacter = delimiter Then
-                                qualifierCloseIndex = scanIndex
-                                Exit Do
-                            Else
-                                scanIndex = scanIndex + 1
-                            End If
-                        Else
-                            qualifierCloseIndex = scanIndex
+                    nextQuoteIndex = InStr(scanIndex, argument, textQualifier, vbBinaryCompare)
+                    If nextQuoteIndex = 0 Then
+                        Exit Do
+                    End If
+
+                    If nextQuoteIndex < argumentLength Then
+                        nextCharacter = Mid$(argument, nextQuoteIndex + 1, 1)
+                        If nextCharacter = textQualifier Then
+                            scanIndex = nextQuoteIndex + 2
+                        ElseIf StrComp(nextCharacter, delimiter, vbBinaryCompare) = 0 Then
+                            qualifierCloseIndex = nextQuoteIndex
                             Exit Do
+                        Else
+                            scanIndex = nextQuoteIndex + 1
                         End If
                     Else
-                        scanIndex = scanIndex + 1
+                        qualifierCloseIndex = nextQuoteIndex
+                        Exit Do
                     End If
                 Loop
             End If
@@ -3767,46 +3821,68 @@ Function ParseMethodArgumentsIntoValues(ByVal argument As String) As Variant
             If qualifierCloseIndex > 0 Then
                 currentValue = Mid$(argument, characterIndex, qualifierCloseIndex - characterIndex + 1)
 
-                Call collectedValues.Add(currentValue)
+                valueCount = valueCount + 1
+                If valueCount > valueCapacity Then
+                    valueCapacity = valueCapacity * 2
+                    ReDim Preserve argumentValues(1 To valueCapacity)
+                End If
+                argumentValues(valueCount) = currentValue
+
                 characterIndex = qualifierCloseIndex + 1
                 usedQuotedValue = True
 
                 If characterIndex <= argumentLength Then
-                    If Mid$(argument, characterIndex, 1) = delimiter Then
+                    If StrComp(Mid$(argument, characterIndex, 1), delimiter, vbBinaryCompare) = 0 Then
                         characterIndex = characterIndex + 1
                         If characterIndex > argumentLength Then
-                            Call collectedValues.Add("")
+                            valueCount = valueCount + 1
+                            If valueCount > valueCapacity Then
+                                valueCapacity = valueCapacity * 2
+                                ReDim Preserve argumentValues(1 To valueCapacity)
+                            End If
+                            argumentValues(valueCount) = ""
                         End If
                     End If
                 End If
             End If
 
             If usedQuotedValue = False Then
-                currentValue = ""
-                Do While characterIndex <= argumentLength
-                    If Mid$(argument, characterIndex, 1) = delimiter Then
-                        Call collectedValues.Add(currentValue)
-                        characterIndex = characterIndex + 1
-                        If characterIndex > argumentLength Then
-                            Call collectedValues.Add("")
-                        End If
-                        Exit Do
+                delimiterPosition = InStr(characterIndex, argument, delimiter, vbBinaryCompare)
+                If delimiterPosition > 0 Then
+                    currentValue = Mid$(argument, characterIndex, delimiterPosition - characterIndex)
+
+                    valueCount = valueCount + 1
+                    If valueCount > valueCapacity Then
+                        valueCapacity = valueCapacity * 2
+                        ReDim Preserve argumentValues(1 To valueCapacity)
                     End If
-                    currentValue = currentValue & Mid$(argument, characterIndex, 1)
-                    characterIndex = characterIndex + 1
+                    argumentValues(valueCount) = currentValue
+
+                    characterIndex = delimiterPosition + 1
                     If characterIndex > argumentLength Then
-                        Call collectedValues.Add(currentValue)
+                        valueCount = valueCount + 1
+                        If valueCount > valueCapacity Then
+                            valueCapacity = valueCapacity * 2
+                            ReDim Preserve argumentValues(1 To valueCapacity)
+                        End If
+                        argumentValues(valueCount) = ""
                     End If
-                Loop
+                Else
+                    currentValue = Mid$(argument, characterIndex)
+
+                    valueCount = valueCount + 1
+                    If valueCount > valueCapacity Then
+                        valueCapacity = valueCapacity * 2
+                        ReDim Preserve argumentValues(1 To valueCapacity)
+                    End If
+                    argumentValues(valueCount) = currentValue
+
+                    characterIndex = argumentLength + 1
+                End If
             End If
         Loop
 
-        valueCount = collectedValues.Count
-
-        ReDim argumentValues(1 To valueCount)
-        For valueIndex = 1 To valueCount
-            argumentValues(valueIndex) = collectedValues(valueIndex)
-        Next valueIndex
+        ReDim Preserve argumentValues(1 To valueCount)
     End If
 
     ParseMethodArgumentsIntoValues = argumentValues
@@ -3814,109 +3890,137 @@ End Function
 
 ' Core: Logging '
 
-Private Sub LogBeginning(ByVal methodName As String, ByVal tickCount As Currency, ByRef logConclusionData As LogEntry, ByVal arguments As String, Optional ByVal errorMessage As String)
+Private Sub LogStart(ByVal methodName As String, ByVal qpcReading As LongLong, ByRef operationTrace As OperationTrace, ByVal arguments As String, Optional ByVal errorMessage As String)
+    Const statusName As String = "Running"
+    Dim elapsedMicroseconds As LongLong
+
     operationSequenceNumber = operationSequenceNumber + 1
 
-    logConclusionData.operationSequenceNumber = operationSequenceNumber
-    logConclusionData.methodName = methodName
-    logConclusionData.arguments = arguments
-    logConclusionData.tickCount = CDbl(tickCount * 10000) - baseTickCount
+    operationTrace.operationSequenceNumber = operationSequenceNumber
+    operationTrace.methodName = methodName
+    operationTrace.arguments = arguments
+    operationTrace.qpcDelta = qpcReading - baseQpc
 
-    logWorksheet.Cells(logConclusionData.operationSequenceNumber, 1).Resize(1, 6).Value = Array(logConclusionData.methodName, logConclusionData.arguments, depth, logConclusionData.tickCount, "", "Beginning")
+    elapsedMicroseconds = (operationTrace.qpcDelta * 1000000^) \ qpcFrequency
 
+    logWorksheet.Cells(operationTrace.operationSequenceNumber, 1).Resize(1, 6).value = Array(operationTrace.methodName, operationTrace.arguments, depth, elapsedMicroseconds, "", statusName)
     depth = depth + 1
 
     If errorMessage <> "" Then
-        Call LogConclusion("Failed", logConclusionData, errorMessage)
+        Call LogFailed(operationTrace, errorMessage)
     End If
 End Sub
 
-Private Sub LogConclusion(ByVal conclusionStatus As String, ByRef logConclusionData As LogEntry, Optional ByVal errorMessage As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
-    Dim duration As Double
+Private Sub LogCompleted(ByRef operationTrace As OperationTrace)
+    Const statusName As String = "Completed"
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
+    Dim durationMicroseconds As LongLong
 
-    If errorMessage <> "" Then
-        Dim qpc As Currency: Call QueryPerformanceCounter(qpc)
-        Dim utcTimestamp As String: utcTimestamp = GetUtcTimestamp()
+    durationMicroseconds = (((qpcReading - baseQpc) - operationTrace.qpcDelta) * 1000000^) \ qpcFrequency
+    logWorksheet.Cells(operationTrace.operationSequenceNumber, 5).Resize(1, 2).Value = Array(durationMicroseconds, statusName)
 
-        duration = (CDbl(tickCount * 10000) - baseTickCount) - logConclusionData.tickCount
-        logWorksheet.Cells(logConclusionData.operationSequenceNumber, 5).Resize(1, 2).Value = Array(duration, conclusionStatus)
+    depth = depth - 1
+End Sub
 
-        Call SetAboutNamedRange("0 Runs. 0 Checkpoint. 0 Rows.", "Log Summary")
+Private Sub LogFailed(ByRef operationTrace As OperationTrace, ByVal errorMessage As String)
+    Const statusName As String = "Failed"
+    Dim qpcReading As LongLong
+    Dim durationMicroseconds As LongLong
+    Dim utcTimestamp As String
 
-        Dim horizontalRange As Range
-        Dim firstRowBeginning As Long
-        Dim verticalRange As Range
-        Dim finalSelection As Range
+    Call CaptureQpcAndUtcTimestamp(qpcReading, utcTimestamp)
 
-        Application.ScreenUpdating = True
-        Application.DisplayAlerts = True
-        Application.EnableEvents = True
+    durationMicroseconds = (((qpcReading - baseQpc) - operationTrace.qpcDelta) * 1000000^) \ qpcFrequency
+    logWorksheet.Cells(operationTrace.operationSequenceNumber, 5).Resize(1, 2).Value = Array(durationMicroseconds, statusName)
 
-        mainWorkbook.Activate
-        logWorksheet.Activate
+    Call SetAboutNamedRange("0 Runs. 0 Checkpoint. 0 Rows.", "Log Summary")
 
-        ActiveWindow.ScrollRow = logConclusionData.operationSequenceNumber - ActiveWindow.VisibleRange.Rows.Count + 2
-        If ActiveWindow.ScrollRow < 1 Then ActiveWindow.ScrollRow = 1
+    Dim horizontalRange As Range
+    Dim firstRowRunning As Long
+    Dim verticalRange As Range
+    Dim finalSelection As Range
 
-        Set horizontalRange = logWorksheet.Range("A" & logConclusionData.operationSequenceNumber & ":F" & logConclusionData.operationSequenceNumber)
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
 
-        Dim currentRowNumber As Long
-        For currentRowNumber = 2 To logConclusionData.operationSequenceNumber
-            If StrComp(CStr(logWorksheet.Cells(currentRowNumber, "F").Value), "Beginning", vbBinaryCompare) = 0 Then
-                firstRowBeginning = logWorksheet.Cells(currentRowNumber, "F").Row
-                Exit For
-            End If
-        Next currentRowNumber
+    mainWorkbook.Activate
+    logWorksheet.Activate
 
-        If firstRowBeginning <> 0 Then
-            Set verticalRange = logWorksheet.Range("F" & firstRowBeginning & ":F" & logConclusionData.operationSequenceNumber)
-            
-            Set finalSelection = Union(horizontalRange, verticalRange)
-        Else
-            Set finalSelection = horizontalRange
+    ActiveWindow.ScrollRow = operationTrace.operationSequenceNumber - ActiveWindow.VisibleRange.Rows.Count + 2
+    If ActiveWindow.ScrollRow < 1 Then ActiveWindow.ScrollRow = 1
+
+    Set horizontalRange = logWorksheet.Range("A" & operationTrace.operationSequenceNumber & ":F" & operationTrace.operationSequenceNumber)
+
+    Dim currentRowNumber As Long
+    For currentRowNumber = 2 To operationTrace.operationSequenceNumber
+        If StrComp(CStr(logWorksheet.Cells(currentRowNumber, "F").Value), "Running", vbBinaryCompare) = 0 Then
+            firstRowRunning = logWorksheet.Cells(currentRowNumber, "F").Row
+            Exit For
         End If
+    Next currentRowNumber
 
-        finalSelection.Select
-        finalSelection.Font.Color = RGB(244, 28, 80)
+    If firstRowRunning <> 0 Then
+        Set verticalRange = logWorksheet.Range("F" & firstRowRunning & ":F" & operationTrace.operationSequenceNumber)
 
-        With runStatusWorksheet
-            .Tab.Color = RGB(244, 28, 80)
-
-            .Range("A1").Value = "Declaration: " & methodRegistry(logConclusionData.methodName)("Declaration")
-
-            If methodRegistry(logConclusionData.methodName).Exists("Contract") Then
-                .Range("A4").Value = "Parameters: " & methodRegistry(logConclusionData.methodName)("Parameters")
-                .Range("A5").Value = "Arguments: " & logConclusionData.arguments
-            Else
-                .Range("A4").Value = "Parameters: N/A"
-                .Range("A5").Value = "Arguments: N/A"
-            End If
-
-            .Range("A8").Value = "Date Runtime: " & utcTimestamp & " (UTC), " & CDbl(qpc * 10000)
-            .Range("A9").Value = "Error Output: " & errorMessage
-
-            .Range("A4").Font.Size = 10
-            .Range("A4").Characters(Start:=13).Font.Size = 8
-
-            Call ApplyBoldBeforeFirstColon(.Range("A1:A12"))
-
-            Dim lastSpacePosition As Long
-            
-            lastSpacePosition = InStrRev(.Range("A8").Value, " ")
-            If lastSpacePosition > 0 Then
-                .Range("A8").Characters(Start:=lastSpacePosition + 1).Font.Name = "Consolas"
-            End If
-        End With
-
-        Call mainWorkbook.Worksheets("Run Status").Move(After:=mainWorkbook.Worksheets("Log"))
-
-        errorMessage = methodRegistry(logConclusionData.methodName)("Declaration") & ". " & errorMessage
-        Err.Raise 1000, Description:=errorMessage
+        Set finalSelection = Union(horizontalRange, verticalRange)
+    Else
+        Set finalSelection = horizontalRange
     End If
 
-    duration = (CDbl(tickCount * 10000) - baseTickCount) - logConclusionData.tickCount
-    logWorksheet.Cells(logConclusionData.operationSequenceNumber, 5).Resize(1, 2).Value = Array(duration, conclusionStatus)
+    finalSelection.Select
+    finalSelection.Font.Color = RGB(244, 28, 80)
+
+    With runStatusWorksheet
+        .Tab.Color = RGB(244, 28, 80)
+
+        .Range("A1").Value = "Declaration: " & methodRegistry(operationTrace.methodName)("Declaration")
+
+        If methodRegistry(operationTrace.methodName).Exists("Contract") Then
+            .Range("A4").Value = "Parameters: " & methodRegistry(operationTrace.methodName)("Parameters")
+            .Range("A5").Value = "Arguments: " & operationTrace.arguments
+        Else
+            .Range("A4").Value = "Parameters: N/A"
+            .Range("A5").Value = "Arguments: N/A"
+        End If
+
+        .Range("A8").Value = "Date Runtime: " & utcTimestamp & " (UTC), " & qpcReading
+        .Range("A9").Value = "Error Output: " & errorMessage
+
+        .Range("A4").Font.Size = 10
+        .Range("A4").Characters(Start:=13).Font.Size = 8
+
+        Call ApplyBoldBeforeFirstColon(.Range("A1:A12"))
+
+        Dim lastSpacePosition As Long
+
+        lastSpacePosition = InStrRev(.Range("A8").Value, " ")
+        If lastSpacePosition > 0 Then
+            .Range("A8").Characters(Start:=lastSpacePosition + 1).Font.Name = "Consolas"
+        End If
+    End With
+
+    Call mainWorkbook.Worksheets("Run Status").Move(After:=mainWorkbook.Worksheets("Log"))
+
+    errorMessage = methodRegistry(operationTrace.methodName)("Declaration") & ". " & errorMessage
+    Err.Raise 1000, Description:=errorMessage
+End Sub
+
+Private Sub LogOnFailure(ByVal methodName As String, ByVal errorMessage As String, Optional ByVal arguments As String)
+    Dim qpcReading As LongLong
+    Dim operationTrace As OperationTrace
+
+    Call QueryPerformanceCounter(qpcReading)
+    Call LogStart(methodName, qpcReading, operationTrace, arguments, errorMessage)
+End Sub
+
+Private Sub LogSkipped(ByRef operationTrace As OperationTrace)
+    Const statusName As String = "Skipped"
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
+    Dim durationMicroseconds As LongLong
+
+    durationMicroseconds = (((qpcReading - baseQpc) - operationTrace.qpcDelta) * 1000000^) \ qpcFrequency
+    logWorksheet.Cells(operationTrace.operationSequenceNumber, 5).Resize(1, 2).Value = Array(durationMicroseconds, statusName)
 
     depth = depth - 1
 End Sub
@@ -3926,10 +4030,10 @@ End Sub
 ' ************ '
 
 Sub AppendGroupBasedOnFormulaOnColumnOnWorksheet(ByVal groupName As String, ByVal formulaToApply As String, ByVal useLocalFormula As Boolean, ByVal columnName As String, ByVal worksheetName As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "AppendGroupBasedOnFormulaOnColumnOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -3940,7 +4044,7 @@ Sub AppendGroupBasedOnFormulaOnColumnOnWorksheet(ByVal groupName As String, ByVa
     Call ValidateRequiredText(groupName, "groupName", validation, 1)
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & groupName & """" & ", " & """" & formulaToApply & """" & ", " & IIf(useLocalFormula, "TRUE", "FALSE") & ", " & """" & columnName & """" & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & groupName & """" & ", " & """" & formulaToApply & """" & ", " & IIf(useLocalFormula, "TRUE", "FALSE") & ", " & """" & columnName & """" & ", " & """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
     Dim groupColumnLetter As String
@@ -3961,7 +4065,7 @@ Sub AppendGroupBasedOnFormulaOnColumnOnWorksheet(ByVal groupName As String, ByVa
     lastUsedRowNumber = LastUsedRowNumberOnWorksheet(worksheetName)
 
     If lastUsedRowNumber = 1 Then
-        Call LogConclusion("Failed", logConclusionData, "No data available in worksheet.")
+        Call LogFailed(operationTrace, "No data available in worksheet.")
     End If
 
     Call AddColumnOnWorksheet(formulaColumn, 7.00, worksheetName)
@@ -4017,14 +4121,14 @@ Sub AppendGroupBasedOnFormulaOnColumnOnWorksheet(ByVal groupName As String, ByVa
     groupColumnRange.Value = groupListValues
     Call DeleteColumnOnWorksheet(formulaColumn, worksheetName)
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 Sub AssignGroupBasedOnFormulaOnColumnOnWorksheet(ByVal groupName As String, ByVal formulaToApply As String, ByVal useLocalFormula As Boolean, ByVal columnName As String, ByVal worksheetName As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "AssignGroupBasedOnFormulaOnColumnOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -4035,7 +4139,7 @@ Sub AssignGroupBasedOnFormulaOnColumnOnWorksheet(ByVal groupName As String, ByVa
     Call ValidateRequiredText(groupName, "groupName", validation, 1)
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & groupName & """" & ", " & """" & formulaToApply & """" & ", " & IIf(useLocalFormula, "TRUE", "FALSE") & ", " & """" & columnName & """" & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & groupName & """" & ", " & """" & formulaToApply & """" & ", " & IIf(useLocalFormula, "TRUE", "FALSE") & ", " & """" & columnName & """" & ", " & """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
     Dim groupColumnLetter As String
@@ -4055,7 +4159,7 @@ Sub AssignGroupBasedOnFormulaOnColumnOnWorksheet(ByVal groupName As String, ByVa
     lastUsedRowNumber = LastUsedRowNumberOnWorksheet(worksheetName)
 
     If lastUsedRowNumber = 1 Then
-        Call LogConclusion("Failed", logConclusionData, "No data available in worksheet.")
+        Call LogFailed(operationTrace, "No data available in worksheet.")
     End If
 
     Call AddColumnOnWorksheet(formulaColumn, 7.00, worksheetName)
@@ -4103,14 +4207,14 @@ Sub AssignGroupBasedOnFormulaOnColumnOnWorksheet(ByVal groupName As String, ByVa
     groupColumnRange.Value = groupColumnValues
     Call DeleteColumnOnWorksheet(formulaColumn, worksheetName)
 
-    Call LogConclusion("Completed", logConclusionData)
+    Call LogCompleted(operationTrace)
 End Sub
 
 Sub DeleteRowsBasedOnFormulaOnWorksheet(ByVal formulaToApply As String, ByVal useLocalFormula As Boolean, ByVal worksheetName As String)
-    Dim tickCount As Currency: tickCount = GetTickCount64()
+    Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "DeleteRowsBasedOnFormulaOnWorksheet"
     Dim isRegistered As Boolean
-    Dim logConclusionData As LogEntry
+    Dim operationTrace As OperationTrace
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
@@ -4122,14 +4226,13 @@ Sub DeleteRowsBasedOnFormulaOnWorksheet(ByVal formulaToApply As String, ByVal us
     Dim validation As String
     Call ValidateWorksheet(worksheetName, "worksheetName", validation)
 
-    Call LogBeginning(methodName, tickCount, logConclusionData, """" & formulaToApply & """" & ", " & IIf(useLocalFormula, "TRUE", "FALSE") & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & formulaToApply & """" & ", " & IIf(useLocalFormula, "TRUE", "FALSE") & ", " & """" & worksheetName & """", validation)
 
-    Call ValidateColumnOnWorksheet(helperColumn, "helperColumn", worksheetName, "worksheetName", validation, True)
     Call ValidateColumnOnWorksheet(sortingColumn, "sortingColumn", worksheetName, "worksheetName", validation, True)
     validation = Replace(validation, "Parameter """, "Variable """)
 
     If validation <> "" Then
-        Call LogConclusion("Failed", logConclusionData, validation)
+        Call LogFailed(operationTrace, validation)
     End If
 
     Dim settings As Object
@@ -4141,32 +4244,66 @@ Sub DeleteRowsBasedOnFormulaOnWorksheet(ByVal formulaToApply As String, ByVal us
     lastUsedRowNumber = LastUsedRowNumberOnWorksheet(worksheetName)
 
     If lastUsedRowNumber = 1 Then
-        Call LogConclusion("Skipped", logConclusionData)
+        Call LogSkipped(operationTrace)
     Else
+        Dim dataRowCount As Long
         Dim formulaColumnLetter As String
-        Dim helperColumnLetter As String
-        Dim trueCount As Double
+        Dim formulaColumnRange As Range
+        Dim formulaValues As Variant
+        Dim singleCellValues(1 To 1, 1 To 1) As Variant
+        Dim rowIndex As Long
+        Dim cellValue As Variant
+        Dim trueCount As Long
+        Dim deleteBatchSize As Long
+        Dim firstOneRowNumber As Long
+        Dim lastOneRowNumber As Long
+        Dim batchTopRowNumber As Long
 
-        Call AddColumnOnWorksheet(helperColumn & "|" & formulaColumn & "|" & sortingColumn, 7.00, worksheetName)
+        dataRowCount = lastUsedRowNumber - 1
+        deleteBatchSize = settings("Number of Rows per Delete Batch")("Value")
+
+        Call AddColumnOnWorksheet(formulaColumn, 7#, worksheetName)
         formulaColumnLetter = FindColumnLetterOnWorksheet(formulaColumn, worksheetName)
-        helperColumnLetter = FindColumnLetterOnWorksheet(helperColumn, worksheetName)
         Call ApplyFormulaToColumnOnWorksheet(formulaToApply, useLocalFormula, formulaColumn, worksheetName)
-        Call ApplyFormulaToColumnOnWorksheet("=" & formulaColumnLetter & "2*1", False, helperColumn, worksheetName)
-        trueCount = Application.WorksheetFunction.Sum(worksheet.Range(helperColumnLetter & "2:" & helperColumnLetter & lastUsedRowNumber))
 
-        If trueCount >= 1 Then
-            Dim firstOneRowNumber As Long
-            Dim lastOneRowNumber As Long
-            Dim batchTopRowNumber As Long
+        Set formulaColumnRange = worksheet.Range(formulaColumnLetter & "2:" & formulaColumnLetter & lastUsedRowNumber)
+        formulaValues = formulaColumnRange.value
+        If IsArray(formulaValues) = False Then
+            singleCellValues(1, 1) = formulaValues
+            formulaValues = singleCellValues
+        End If
 
-            Call ApplyFormulaToColumnOnWorksheet("=ROWS($A$2:A2)", False, sortingColumn, worksheetName)
-            Call SortColumnByOrderOnWorksheet(helperColumn, "Ascending", worksheetName)
+        For rowIndex = 1 To dataRowCount
+            cellValue = formulaValues(rowIndex, 1)
+            If IsError(cellValue) = False Then
+                If VarType(cellValue) = vbBoolean Then
+                    If cellValue = True Then
+                        formulaValues(rowIndex, 1) = 1
+                        trueCount = trueCount + 1
+                    Else
+                        formulaValues(rowIndex, 1) = 0
+                    End If
+                ElseIf IsNumeric(cellValue) = True Then
+                    If CDbl(cellValue) <> 0# Then
+                        formulaValues(rowIndex, 1) = 1
+                        trueCount = trueCount + 1
+                    Else
+                        formulaValues(rowIndex, 1) = 0
+                    End If
+                Else
+                    formulaValues(rowIndex, 1) = 0
+                End If
+            Else
+                formulaValues(rowIndex, 1) = 0
+            End If
+        Next rowIndex
 
-            firstOneRowNumber = lastUsedRowNumber - CLng(trueCount) + 1
+        If trueCount = dataRowCount Then
+            firstOneRowNumber = 2
             lastOneRowNumber = lastUsedRowNumber
 
             Do While lastOneRowNumber >= firstOneRowNumber
-                batchTopRowNumber = lastOneRowNumber - settings("Number of Rows per Delete Batch")("Value") + 1
+                batchTopRowNumber = lastOneRowNumber - deleteBatchSize + 1
                 If batchTopRowNumber < firstOneRowNumber Then
                     batchTopRowNumber = firstOneRowNumber
                 End If
@@ -4175,15 +4312,44 @@ Sub DeleteRowsBasedOnFormulaOnWorksheet(ByVal formulaToApply As String, ByVal us
                 lastOneRowNumber = batchTopRowNumber - 1
             Loop
 
-            lastUsedRowNumber = LastUsedRowNumberOnWorksheet(worksheetName)
-            If lastUsedRowNumber <> 1 Then
-                Call SortColumnByOrderOnWorksheet(sortingColumn, "Ascending", worksheetName)
-            End If
+            Call DeleteColumnOnWorksheet(formulaColumn, worksheetName)
+        ElseIf trueCount >= 1 Then
+            Dim sortingColumnLetter As String
+            Dim sequenceValues() As Long
+
+            formulaColumnRange.value = formulaValues
+
+            Call AddColumnOnWorksheet(sortingColumn, 7#, worksheetName)
+            sortingColumnLetter = FindColumnLetterOnWorksheet(sortingColumn, worksheetName)
+
+            ReDim sequenceValues(1 To dataRowCount, 1 To 1)
+            For rowIndex = 1 To dataRowCount
+                sequenceValues(rowIndex, 1) = rowIndex
+            Next rowIndex
+            worksheet.Range(sortingColumnLetter & "2:" & sortingColumnLetter & lastUsedRowNumber).value = sequenceValues
+
+            Call SortColumnByOrderOnWorksheet(formulaColumn, "Ascending", worksheetName)
+
+            firstOneRowNumber = lastUsedRowNumber - trueCount + 1
+            lastOneRowNumber = lastUsedRowNumber
+
+            Do While lastOneRowNumber >= firstOneRowNumber
+                batchTopRowNumber = lastOneRowNumber - deleteBatchSize + 1
+                If batchTopRowNumber < firstOneRowNumber Then
+                    batchTopRowNumber = firstOneRowNumber
+                End If
+
+                worksheet.Rows(batchTopRowNumber & ":" & lastOneRowNumber).Delete
+                lastOneRowNumber = batchTopRowNumber - 1
+            Loop
+
+            Call SortColumnByOrderOnWorksheet(sortingColumn, "Ascending", worksheetName)
+            Call DeleteColumnOnWorksheet(formulaColumn & "|" & sortingColumn, worksheetName)
+        Else
+            Call DeleteColumnOnWorksheet(formulaColumn, worksheetName)
         End If
 
-        Call DeleteColumnOnWorksheet(helperColumn & "|" & formulaColumn & "|" & sortingColumn, worksheetName)
-
-        Call LogConclusion("Completed", logConclusionData)
+        Call LogCompleted(operationTrace)
     End If
 End Sub
 
@@ -4209,7 +4375,7 @@ Sub ConfigureMethodSetting(ByVal methodName As String, ByVal settingName As Stri
     Else
         Set methodDictionary = methodRegistry(methodName)
     End If
-	
+
     If methodDictionary.Exists("Settings") = False Then
         Set methodSettingsDictionary = CreateObject("Scripting.Dictionary")
         Set methodDictionary("Settings") = methodSettingsDictionary
@@ -4293,7 +4459,7 @@ If IsArray(intermissionsArray) = False Then Exit Sub
             Case "Break Script", "Break", "BS", "B"
                 End
             Case "Delete About Names", "DAN"
-                Dim aboutNamedRanges As String: aboutNamedRanges = "AugmentationCheckpoints|AugmentationModules|CreationDate|DependenciesList|DurationMilliseconds|EditionName|FoundationCheckpoints|LogSummary|" & _
+                Dim aboutNamedRanges As String: aboutNamedRanges = "AugmentationCheckpoints|AugmentationModules|CreationDate|DependenciesList|TotalDuration|EditionName|FoundationCheckpoints|LogSummary|" & _
                     "ProgressionStatus|ReportDetails|ReportName|ReportVision|RetrievedDate|ScriptDuration|TemplateDetails|TemplateVersion"
                 Dim aboutNamedRangesArray() As String: aboutNamedRangesArray = Split(aboutNamedRanges, "|")
                 Dim aboutNamedRange As String
@@ -4321,7 +4487,7 @@ If IsArray(intermissionsArray) = False Then Exit Sub
             Case "Open Workbook", "Open", "OW", "O"
                 Dim closingWorkbook As Workbook
                 Set closingWorkbook = ActiveWorkbook
-                
+
                 Call Workbooks.Open(checkpointName)
                 Set mainWorkbook = ActiveWorkbook
                 closingWorkbook.Close
@@ -4371,14 +4537,14 @@ End Sub
 
 Sub RegisterMethod(ByVal contract As String, ByVal methodName As String, ByVal categoryName As String)
     Dim methodDictionary As Object
-    
+
     If methodRegistry.Exists(methodName) = False Then
         Set methodDictionary = CreateObject("Scripting.Dictionary")
         Set methodRegistry(methodName) = methodDictionary
     Else
         Set methodDictionary = methodRegistry(methodName)
     End If
-    
+
     methodDictionary("Category")    = categoryName
     methodDictionary("Declaration") = methodName & "(" & contract & ") @ " & categoryName & " (" & templateVersion & ")"
     methodDictionary("Registered")  = True
@@ -4393,9 +4559,9 @@ Sub RegisterMethod(ByVal contract As String, ByVal methodName As String, ByVal c
     Dim parameter As String
     Dim positionOfAs As Integer
     Dim result As String
-    
+
     parameters = Split(contract, ",")
-    
+
     Dim index As Integer
     For index = LBound(parameters) To UBound(parameters)
         parameter = Trim(parameters(index))
@@ -4426,7 +4592,7 @@ Sub RegisterMethod(ByVal contract As String, ByVal methodName As String, ByVal c
 
         positionOfAs = InStr(1, parameter, " As ", vbTextCompare)
         parameter = Left(parameter, positionOfAs - 1)
-    
+
         result = result & parameter & ", "
 
         If index = UBound(parameters) Then
@@ -4440,19 +4606,19 @@ End Sub
 Sub SaveWorkbook(ByVal workbookName As String, ByVal directoryPath As String)
     Dim fullFilePath As String
     Dim previousDisplayAlerts As Boolean: previousDisplayAlerts = Application.DisplayAlerts
-    
+
     If Right$(directoryPath, 1) <> "\" Then
         directoryPath = directoryPath & "\"
     End If
 
     fullFilePath = directoryPath & workbookName & ".xlsx"
-    
+
     If Dir(fullFilePath) <> "" Then
         Application.DisplayAlerts = False
     End If
 
     Call mainWorkbook.SaveAs(Filename:=fullFilePath, FileFormat:=xlOpenXMLWorkbook)
-    
+
     Application.DisplayAlerts = previousDisplayAlerts
 End Sub
 
@@ -4481,8 +4647,7 @@ Sub SetAboutNamedRange(ByVal namedRangeValue As String, ByVal aboutNamedRange As
                         .Range("FoundationCheckpoints").Value = "Foundation Checkpoints: " & currentNamedRangeValue & ", " & namedRangeValue & "."
                     End If
 
-                    .Range("FoundationCheckpoints").Font.Bold = False
-                    .Range("FoundationCheckpoints").Characters(Start:=1, Length:=22).Font.Bold = True
+                    Call ApplyBoldBeforeFirstColon(.Range("FoundationCheckpoints"))
                 End If
             Case "AugmentationCheckpoints", "Augmentation Checkpoints", "Augmentation"
                 If NamedRangeExists("AugmentationCheckpoints") Then
@@ -4494,8 +4659,7 @@ Sub SetAboutNamedRange(ByVal namedRangeValue As String, ByVal aboutNamedRange As
                         .Range("AugmentationCheckpoints").Value = "Augmentation Checkpoints: " & currentNamedRangeValue & ", " & namedRangeValue & "."
                     End If
 
-                    .Range("AugmentationCheckpoints").Font.Bold = False
-                    .Range("AugmentationCheckpoints").Characters(Start:=1, Length:=24).Font.Bold = True
+                    Call ApplyBoldBeforeFirstColon(.Range("AugmentationCheckpoints"))
                 End If
             Case "ReportVision", "Report Vision", "Vision"
                 If NamedRangeExists("ReportVision") Then
@@ -4512,33 +4676,37 @@ Sub SetAboutNamedRange(ByVal namedRangeValue As String, ByVal aboutNamedRange As
                         .Range("DependenciesList").Value = "Dependencies List: " & currentNamedRangeValue & ", " & namedRangeValue & "."
                     End If
 
-                    .Range("DependenciesList").Font.Bold = False
-                    .Range("DependenciesList").Characters(Start:=1, Length:=17).Font.Bold = True
+                    Call ApplyBoldBeforeFirstColon(.Range("DependenciesList"))
                 End If
             Case "CreationDate", "Creation Date", "Creation", "CD"
                 If NamedRangeExists("CreationDate") Then
                     .Range("CreationDate").Value = "Creation Date: " & namedRangeValue & "."
-                    .Range("CreationDate").Font.Bold = False
-                    .Range("CreationDate").Characters(Start:=1, Length:=13).Font.Bold = True
+
+                    Call ApplyBoldBeforeFirstColon(.Range("CreationDate"))
                 End If
             Case "EditionName", "Edition Name", "Edition"
                 If NamedRangeExists("EditionName") Then
                     .Range("EditionName").Value = "Edition Name: " & namedRangeValue & "."
-                    .Range("EditionName").Font.Bold = False
-                    .Range("EditionName").Characters(Start:=1, Length:=12).Font.Bold = True
+
+                    Call ApplyBoldBeforeFirstColon(.Range("EditionName"))
                 End If
-            Case "Duration (Milliseconds)", "Duration Milliseconds", "Duration"
-                If NamedRangeExists("DurationMilliseconds") Then
-                    currentNamedRangeValue = GetAboutNamedRange("Duration (Milliseconds)")
+            Case "TotalDuration", "Total Duration", "Duration Total", "Duration"
+                If NamedRangeExists("TotalDuration") Then
+                    Dim incomingMicroseconds As LongLong
+                    Dim combinedMicroseconds As LongLong
+
+                    incomingMicroseconds = ConvertDurationToMicroseconds(namedRangeValue)
 
                     If overwrite = True Then
-                        .Range("DurationMilliseconds").Value = "Duration (Milliseconds): " & namedRangeValue & "."
+                        combinedMicroseconds = incomingMicroseconds
                     Else
-                        .Range("DurationMilliseconds").Value = "Duration (Milliseconds): " & (CDbl(currentNamedRangeValue) + CDbl(namedRangeValue)) & "."
+                        currentNamedRangeValue = GetAboutNamedRange("Total Duration")
+                        combinedMicroseconds = ConvertDurationToMicroseconds(currentNamedRangeValue) + incomingMicroseconds
                     End If
 
-                    .Range("DurationMilliseconds").Font.Bold = False
-                    .Range("DurationMilliseconds").Characters(Start:=1, Length:=23).Font.Bold = True
+                    .Range("TotalDuration").value = "Total Duration: " & ConvertMicrosecondsToDuration(combinedMicroseconds) & "."
+
+                    Call ApplyBoldBeforeFirstColon(.Range("TotalDuration"))
                 End If
             Case "LogSummary", "Log Summary", "Summary"
                 If NamedRangeExists("LogSummary") Then
@@ -4546,7 +4714,7 @@ Sub SetAboutNamedRange(ByVal namedRangeValue As String, ByVal aboutNamedRange As
 
                     Dim logRows As Long
                     Dim logRowsSummary As String
-                    
+
                     If WorksheetExists("Log") = False Then
                         logRows = 0
                         logRowsSummary = logRows & " Rows."
@@ -4602,8 +4770,8 @@ Sub SetAboutNamedRange(ByVal namedRangeValue As String, ByVal aboutNamedRange As
                     End If
 
                     .Range("LogSummary").Value = "Log Summary: " & runsSummary & checkpointsSummary & logRowsSummary
-                    .Range("LogSummary").Font.Bold = False
-                    .Range("LogSummary").Characters(Start:=1, Length:=11).Font.Bold = True
+
+                    Call ApplyBoldBeforeFirstColon(.Range("LogSummary"))
                 End If
         End Select
     End With
@@ -4628,7 +4796,7 @@ Function CheckpointIsNew(ByVal checkpointName As String) As Boolean
     augmentationCheckpointsValue = mainWorkbook.Worksheets("About").Range("A4").Value
     augmentationCheckpointsValue = Replace(augmentationCheckpointsValue, "Augmentation Modules: ", "")
     augmentationCheckpointsValue = Replace(augmentationCheckpointsValue, "Augmentation Checkpoints: ", "")
-    
+
     If InStr(foundationCheckpointsValue, checkpointName) Or InStr(augmentationCheckpointsValue, checkpointName) Then
         CheckpointIsNew = False
     Else
@@ -4692,8 +4860,8 @@ Function GetAboutNamedRange(ByVal aboutNamedRange As String) As String
             namedRangeValue = aboutWorksheet.Range("EditionName").Value
             namedRangeValue = Mid(namedRangeValue, InStr(namedRangeValue, ":") + 2)
             namedRangeValue = Left(namedRangeValue, Len(namedRangeValue) - 1)
-        Case "ScriptDuration", "Script Duration", "Duration (Milliseconds)", "Duration Milliseconds", "Duration"
-            namedRangeValue = aboutWorksheet.Range("DurationMilliseconds").Value
+        Case "ScriptDuration", "Script Duration", "TotalDuration", "Total Duration", "Duration Total", "Duration"
+            namedRangeValue = aboutWorksheet.Range("TotalDuration").Value
             namedRangeValue = Mid(namedRangeValue, InStr(namedRangeValue, ":") + 2)
             namedRangeValue = Left(namedRangeValue, Len(namedRangeValue) - 1)
         Case "LogSummary", "Log Summary", "Summary"
@@ -4705,12 +4873,6 @@ Function GetAboutNamedRange(ByVal aboutNamedRange As String) As String
     End Select
 
     GetAboutNamedRange = namedRangeValue
-End Function
-
-Function GetQueryPerformanceCounter() As Double
-    Dim queryPerformanceCounterValue As Currency
-    Call QueryPerformanceCounter(queryPerformanceCounterValue)
-    GetQueryPerformanceCounter = CDbl(queryPerformanceCounterValue) * 10000#
 End Function
 
 ' ************ '
@@ -5379,11 +5541,11 @@ Sub ValidateWorksheet(ByVal worksheetName As String, ByVal parameterName As Stri
         validationMessage = "Worksheet name is reserved."
     End If
 
-    If validationMessage = "" Then   
+    If validationMessage = "" Then
         Dim index As Long
         For index = 1 To Len(invalidWorksheetCharacters)
             currentInvalidCharacter = Mid$(invalidWorksheetCharacters, index, 1)
-            
+
             If InStr(1, worksheetName, currentInvalidCharacter, vbBinaryCompare) > 0 Then
                 validationMessage = "Worksheet name contains the invalid character """ & currentInvalidCharacter & """ at position " & CStr(index) & "."
                 Exit For
@@ -5410,70 +5572,76 @@ End Sub
 
 Function CellStyleExists(ByVal cellStyleName As String) As Boolean
     Dim cellStyleEntry As Style
-        
-    For Each cellStyleEntry In mainWorkbook.Styles
-        If StrComp(cellStyleEntry.Name, cellStyleName, vbTextCompare) = 0 Then
-            CellStyleExists = True
-            Exit Function
-        End If
-    Next cellStyleEntry
-    
-    CellStyleExists = False
+
+    On Error Resume Next
+    Set cellStyleEntry = mainWorkbook.Styles(cellStyleName)
+    On Error GoTo 0
+
+    If cellStyleEntry Is Nothing = False Then
+        CellStyleExists = (StrComp(cellStyleEntry.Name, cellStyleName, vbTextCompare) = 0)
+    End If
 End Function
 
 Function NamedRangeExists(ByVal namedRange As String) As Boolean
     Dim workbookNamedRange As Name
 
-    For Each workbookNamedRange In mainWorkbook.Names
-        If StrComp(workbookNamedRange.Name, namedRange, vbTextCompare) = 0 Then
-            NamedRangeExists = True
-            Exit Function
-        End If
-    Next workbookNamedRange
+    On Error Resume Next
+    Set workbookNamedRange = mainWorkbook.Names(namedRange)
+    On Error GoTo 0
 
-    NamedRangeExists = False
+    If workbookNamedRange Is Nothing = False Then
+        NamedRangeExists = (StrComp(workbookNamedRange.Name, namedRange, vbTextCompare) = 0)
+    End If
 End Function
 
 Function WorksheetExists(ByVal worksheetName As String) As Boolean
     Dim worksheetEntry As Worksheet
 
-    For Each worksheetEntry In mainWorkbook.Worksheets
-        If StrComp(worksheetEntry.Name, worksheetName, vbTextCompare) = 0 Then
-            WorksheetExists = True
-            Exit Function
-        End If
-    Next worksheetEntry
+    On Error Resume Next
+    Set worksheetEntry = mainWorkbook.Worksheets(worksheetName)
+    On Error GoTo 0
 
-    WorksheetExists = False
+    If worksheetEntry Is Nothing = False Then
+        WorksheetExists = (StrComp(worksheetEntry.Name, worksheetName, vbTextCompare) = 0)
+    End If
 End Function
 
 Function WorksheetIsEmpty(ByVal worksheetName As String) As Variant
-    Dim worksheetFound As Boolean
     Dim worksheet As Worksheet
 
-    worksheetFound = WorksheetExists(worksheetName)
+    On Error Resume Next
+    Set worksheet = mainWorkbook.Worksheets(worksheetName)
+    On Error GoTo 0
 
-    If worksheetFound = False Then
+    If worksheet Is Nothing = True Then
         WorksheetIsEmpty = Null
         Exit Function
     End If
 
-    Set worksheet = mainWorkbook.Worksheets(worksheetName)
-    
-    WorksheetIsEmpty = Application.WorksheetFunction.CountA(worksheet.Cells) = 0 And worksheet.Shapes.Count = 0
+    If StrComp(worksheet.Name, worksheetName, vbTextCompare) <> 0 Then
+        WorksheetIsEmpty = Null
+        Exit Function
+    End If
+
+    If IsEmpty(worksheet.Range("A1").value) = False Then
+        WorksheetIsEmpty = False
+        Exit Function
+    End If
+
+    If worksheet.Shapes.Count > 0 Then
+        WorksheetIsEmpty = False
+        Exit Function
+    End If
+
+    WorksheetIsEmpty = (Application.WorksheetFunction.CountA(worksheet.UsedRange) = 0)
 End Function
 
 ' ************ '
 ' ************ '
 
 Sub Run()
-    Dim logEngineQpc As Currency
-    Dim logEngineTickCount As Currency
-    Dim logEngineUtcTimestamp As String
-
-    Call QueryPerformanceCounter(logEngineQpc)
-    logEngineTickCount = GetTickCount64()
-    logEngineUtcTimestamp = GetUtcTimestamp()
+    Call CaptureQpcAndUtcTimestamp(baseQpc, baseUtcTimestamp)
+    Call QueryPerformanceFrequency(qpcFrequency)
 
     Set mainWorkbook = ActiveWorkbook
 
@@ -5485,7 +5653,6 @@ Sub Run()
     Set report = CreateObject("Scripting.Dictionary")
     Set telemetry = CreateObject("Scripting.Dictionary")
 
-    baseTickCount = CDbl(logEngineTickCount * 10000)
     operationSequenceNumber = 1&
     logEngineIsActive = False
     delimiter = "|"
@@ -5494,8 +5661,6 @@ Sub Run()
     sortingColumn = "Sorting Column"
     templateVersion = "v0.40, 2026-08-06"
 
-    report("Base QPC") = CDbl(logEngineQpc * 10000)
-    report("Base UTC Timestamp") = logEngineUtcTimestamp
     report("Creation Date") = Format$(Date, "yyyy-mm-dd")
     report("Original Workbook") = mainWorkbook.FullName
 
