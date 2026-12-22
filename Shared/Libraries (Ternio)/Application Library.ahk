@@ -622,7 +622,6 @@ RegisterApplications() {
                     }
                 case "Excel":
                     application["Environment"] := Map(
-                        "Color Mode",           system["Environment"]["Color Mode"],
                         "Computer Name",        system["Environment"]["Computer Name"],
                         "Display Language",     system["Environment"]["Display Language"],
                         "Display Resolution",   system["Environment"]["Display Resolution"],
@@ -631,7 +630,6 @@ RegisterApplications() {
                         "Input Language",       system["Environment"]["Input Language"],
                         "Keyboard Layout",      system["Environment"]["Keyboard Layout"],
                         "Operating System",     system["Environment"]["Operating System"]["Full Name"],
-                        "QPC Frequency",        system["Environment"]["QPC Frequency"],
                         "Regional Format",      system["Environment"]["Regional Format"],
                         "Time Zone Key Name",   system["Environment"]["Time Zone"]["Key Name"],
                         "Time Zone UTC Offset", system["Environment"]["Time Zone"]["UTC Offset"],
@@ -739,9 +737,9 @@ RegisterApplications() {
                     }
 
                     application["Cell Styles VBA"]   := ""
+                    application["Directories VBA"]   := ""
                     application["Environment VBA"]   := ""
                     application["International VBA"] := ""
-                    application["Paths VBA"]         := ""
 
                     application["Environment"]["User Interface Language Code Identifier"] := excelApplication.LanguageSettings.LanguageID(2)
                     application["Default Cell Styles"] := ExtractRowMapFromArrayOfMapsForKeyValueMatch(excelDefaultCellStylesMappings, "User Interface Language Code Identifier", application["Environment"]["User Interface Language Code Identifier"])
@@ -787,16 +785,8 @@ RegisterApplications() {
                         application["International VBA"] := application["International VBA"] . newLine
                     }
 
-                    for name, filePath in system["Paths"] {
-                        if InStr(filePath, system["Directories"]["Constants"]) {
-                            application["Paths VBA"] := application["Paths VBA"] . '    paths("' . name . '") = ' . ConvertStringToVbaStringExpression(filePath) . newLine
-                        }
-                    }
-
-                    for name, filePath in system["Paths"] {
-                        if InStr(filePath, system["Directories"]["Mappings"]) {
-                            application["Paths VBA"] := application["Paths VBA"] . '    paths("' . name . '") = ' . ConvertStringToVbaStringExpression(filePath) . newLine
-                        }
+                    for name, directoryPath in system["Directories"] {
+                        application["Directories VBA"] := application["Directories VBA"] . '    directories("' . name . '") = ' . ConvertStringToVbaStringExpression(directoryPath) . newLine
                     }
 
                     excelApplication.DisplayAlerts := false

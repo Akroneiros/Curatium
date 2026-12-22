@@ -118,6 +118,10 @@ LogEngineStart(telemetrySamplingWindowInMilliseconds := 256) {
             ["", "|",
             "<Constraint: Base64>",
             "<Data Type: Array>", "<Data Type: Float>", "<Data Type: Integer>", "<Data Type: Map>", "<Data Type: Object>", "<Data Type: String>"],
+        "Context",
+            [""],
+        "Error",
+            ["Macro stopped early by pressing escape."],
         "Label",
             ["Project Name", "Library Release", "AutoHotkey Version", "Project Hash", "Application Library Hash", "Base Library Hash", "Chrono Library Hash", "File Library Hash", "Image Library Hash", "Logging Library Hash",
             "Operating System", "Windows Installation Date", "Computer Name", "Computer Alias", "Username", "Time Zone Key Name", "Time Zone UTC Offset", "QPC Frequency", "Country or Region", "Display Language",
@@ -139,6 +143,7 @@ LogEngineStart(telemetrySamplingWindowInMilliseconds := 256) {
             "Execution Log", "Operation Log", "Telemetry Log",
             "Argument", "Context", "Error", "Label", "Method", "Overlay", "Value", "Whitelist",
             "Running", "Completed", "Failed", "Skipped",
+            "Hide", "Show",
             "ALT", "CTRL", "SHIFT", "WIN",
             "Day-Month-Year", "Month-Day-Year", "Year-Month-Day",
             "Accessed", "Created", "Modified",
@@ -361,31 +366,26 @@ LogEngineStart(telemetrySamplingWindowInMilliseconds := 256) {
     }
 
     for constant in [
-        "Resolutions",
-        "Scales"
+        "Display Resolutions",
+        "DPI Scales"
     ] {
         content := ReadFile(paths[constant])
         constants[constant] := ParseDelimitedRowsToArrayOfMaps(content)
+        constants[constant] := ConvertValueForKeyInArrayOfMapsToInteger("Identifier", constants[constant])
     }
 
-    constants["Resolution Counters"] := Map()
-    for index, resolutionRow in constants["Resolutions"] {
-        resolutionRow["Counter"] := index
+    constants["Display Resolution Identifiers"] := Map()
+    for displayResolution in constants["Display Resolutions"] {
+        resolutionParts := StrSplit(displayResolution["Display Resolution"], "x")
+        displayResolution["Total Pixel Count"] := resolutionParts[1] * resolutionParts[2]
 
-        resolutionParts := StrSplit(resolutionRow["Resolution"], "x")
-        resolutionRow["Total Pixel Count"] := resolutionParts[1] * resolutionParts[2]
-
-        constants["Resolution Counters"][resolutionRow["Resolution"]] := index
+        constants["Display Resolution Identifiers"][displayResolution["Display Resolution"]] := displayResolution["Identifier"]
     }
 
-    constants["Scale Counters"] := Map()
-    for index, scaleRow in constants["Scales"] {
-        scaleRow["Counter"] := index
-        constants["Scale Counters"][scaleRow["Scale"]] := index
+    constants["DPI Scale Identifiers"] := Map()
+    for dpiScale in constants["DPI Scales"] {
+        constants["DPI Scale Identifiers"][dpiScale["DPI Scale"]] := dpiScale["Identifier"]
     }
-
-    environment["Display Resolution Counter"] := constants["Resolution Counters"][environment["Display Resolution"]]
-    environment["DPI Scale Counter"] := constants["Scale Counters"][environment["DPI Scale"]]
 
     if displayResolutionValidation := ValidateDataUsingConstraint(environment["Display Resolution"], "String", "Display Resolution") {
         LogOperationFailed(operationTrace, A_LineNumber, displayResolutionValidation)
@@ -394,6 +394,9 @@ LogEngineStart(telemetrySamplingWindowInMilliseconds := 256) {
     if dpiScaleValidation := ValidateDataUsingConstraint(environment["DPI Scale"], "String", "DPI Scale") {
         LogOperationFailed(operationTrace, A_LineNumber, dpiScaleValidation)
     }
+
+    environment["Display Resolution Identifier"] := constants["Display Resolution Identifiers"][environment["Display Resolution"]]
+    environment["DPI Scale Identifier"] := constants["DPI Scale Identifiers"][environment["DPI Scale"]]
 
     for mapping in [
         "Application Executable Directory Candidates",
@@ -782,22 +785,12 @@ LogEngineStart(telemetrySamplingWindowInMilliseconds := 256) {
     }
 
     if configuration["Settings"]["Logging Mode"] = "All" {
-        logToFile := true
-
-        BatchAppendLog("Execution Log", logging["Execution Log"])
-        BatchAppendLog("Operation Log", logging["Operation Log"])
-        BatchAppendSymbolLedger("", logging["Symbol Ledger"])
-        BatchAppendLog("Telemetry Log", logging["Telemetry Log"])
-
-        logging["Execution Log"] := []
-        logging["Operation Log"] := []
-        logging["Symbol Ledger"] := []
-        logging["Telemetry Log"] := []
+        FlushLogsToFile()
     }
 
-    logging["Cycle"] := "Running"
     qpcIntermissionThreshold := telemetry["QPC Midpoint Timestamp"] + (configuration["Settings"]["Intermission Interval"] * 60 * environment["QPC Frequency"])
 
+    logging["Cycle"] := "Running"
     LogOperationCompleted(operationTrace)
 }
 
@@ -832,6 +825,7 @@ LogEngineIntermission() {
 
     LogTelemetry()
 
+    logging["Cycle"] := "Running"
     LogOperationCompleted(operationTrace)
 }
 
@@ -863,7 +857,7 @@ LogEngineEnd(exitApplication := true) {
     operationTrace := LogOperationStart(operationTrace)
     logging["Cycle"] := "Ending"
 
-    if configuration.Count = 0 {
+    if !configuration.Has("Telemetry Log") || !(configuration["Telemetry Log"] is Map) {
         configuration["Telemetry Log"] := Map()
     }
 
@@ -887,18 +881,13 @@ LogEngineEnd(exitApplication := true) {
 
     LogOperationCompleted(operationTrace)
 
-    if !exitApplication && configuration.Has("Settings") && configuration["Settings"].Has("Logging Mode") && configuration["Settings"]["Logging Mode"] = "Failures Only" {
-        logToFile := true
+    isFailure   := !exitApplication
+    loggingMode := (configuration.Has("Settings") && configuration["Settings"] is Map)
+        ? configuration["Settings"].Get("Logging Mode", "Off")
+        : "Off"
 
-        BatchAppendLog("Execution Log", logging["Execution Log"])
-        BatchAppendLog("Operation Log", logging["Operation Log"])
-        BatchAppendSymbolLedger("", logging["Symbol Ledger"])
-        BatchAppendLog("Telemetry Log", logging["Telemetry Log"])
-
-        logging["Execution Log"] := []
-        logging["Operation Log"] := []
-        logging["Symbol Ledger"] := []
-        logging["Telemetry Log"] := []
+    if isFailure && !logToFile && (loggingMode = "All" || loggingMode = "Failures Only") {
+        FlushLogsToFile()
     }
 
     timestampNow := A_Now
@@ -946,26 +935,129 @@ LogEngineEnd(exitApplication := true) {
         }
     }
 
-    windowHandle  := overlay["GUI"].Hwnd
-    windowVisible := unset
+    windowHandle      := overlay["GUI"].Hwnd
+    terminationAction := (configuration.Has("Settings") && configuration["Settings"] is Map)
+        ? configuration["Settings"].Get("Termination Action", "")
+        : ""
 
-    if system["Configuration"].Has("Settings") && system["Configuration"]["Settings"].Has("Termination Action") && system["Configuration"]["Settings"]["Termination Action"] = "Make Overlay Opaque and Wait for Escape" {
+    if terminationAction = "Make Overlay Opaque and Wait for Escape" {
         if DllCall("User32\IsWindowVisible", "Ptr", windowHandle) {
-            windowVisible := true
-        } else {
-            windowVisible := false
+            WinSetTransparent(255, "ahk_id " . windowHandle)
         }
-
-        if windowVisible {
-            WinSetTransparent(255, "ahk_id " . overlay["GUI"].Hwnd)
-        }
-    }
-
-    if exitApplication || (system["Configuration"].Has("Settings") && system["Configuration"]["Settings"].Has("Termination Action") && system["Configuration"]["Settings"]["Termination Action"] = "Exit Application") {
+    } else if exitApplication || terminationAction = "Exit Application" {
         ExitApp()
     }
 
     logging["Cycle"] := "Stopped"
+}
+
+StopMacro() {
+    static timingBuffer     := Buffer(24, 0)
+    static qpcPrePointer    := timingBuffer.Ptr
+    static timestampPointer := timingBuffer.Ptr + 8
+    static qpcPostPointer   := timingBuffer.Ptr + 16
+
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
+
+    static methodName := A_ThisFunc
+    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
+    }
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [], "Stop Macro")
+    operationTrace := LogOperationStart(operationTrace)
+
+    LogOperationFailed(operationTrace, A_LineNumber, "Macro stopped early by pressing escape.")
+}
+
+; **************************** ;
+; Overlay Methods              ;
+; **************************** ;
+
+OverlayInitialize() {
+    static timingBuffer     := Buffer(24, 0)
+    static qpcPrePointer    := timingBuffer.Ptr
+    static timestampPointer := timingBuffer.Ptr + 8
+    static qpcPostPointer   := timingBuffer.Ptr + 16
+
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
+
+    static methodName := A_ThisFunc
+    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
+        RegisterMethod("", methodName, A_LineFile, A_LineNumber + 7, Map(
+            "Base Logical Width", Map("Default", 960, "Floor", 640, "Ceiling", 7680),
+            "Base Logical Height", Map("Default", 920, "Floor", 480, "Ceiling", 4320),
+            "Transparency Value", Map("Default", 172, "Floor", 0, "Ceiling", 255),
+            "Font Size", Map("Default", 10, "Floor", 6, "Ceiling", 24)
+        ))
+    }
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [], "Overlay Initialize")
+    operationTrace := LogOperationStart(operationTrace)
+
+    global overlay
+
+    settings := methodRegistry[methodName]["Settings"]
+
+    baseLogicalWidth  := settings["Base Logical Width"]["Value"]
+    baseLogicalHeight := settings["Base Logical Height"]["Value"]
+    transparencyValue := settings["Transparency Value"]["Value"]
+    fontSize          := settings["Font Size"]["Value"]
+
+    if overlay["Initialized"] {
+        LogOperationSkipped(operationTrace)
+        return
+    }
+
+    overlay["GUI"].BackColor := "0x000000"
+    overlay["GUI"].SetFont("s" . fontSize . " cWhite", "Consolas")
+    overlay["GUI"].MarginX := 0
+    overlay["GUI"].MarginY := 0
+
+    overlayLinesControl := overlay["GUI"].Add("Text", "vOverlayLines w" . baseLogicalWidth . " h" . baseLogicalHeight . " +0x1", "")
+
+    windowRectangleBuffer := Buffer(16, 0)
+
+    overlay["GUI"].Show("Hide w" . baseLogicalWidth . " h" . baseLogicalHeight)
+    DllCall("User32\GetWindowRect", "Ptr", overlay["GUI"].Hwnd, "Ptr", windowRectangleBuffer)
+    visualWidth  := NumGet(windowRectangleBuffer,  8, "Int") - NumGet(windowRectangleBuffer, 0, "Int")
+    visualHeight := NumGet(windowRectangleBuffer, 12, "Int") - NumGet(windowRectangleBuffer, 4, "Int")
+
+    adjustAttemptsForWidth := 0
+    while Mod(visualWidth, 2) && adjustAttemptsForWidth < 6 {
+        baseLogicalWidth += 1
+        overlayLinesControl.Move(, , baseLogicalWidth, baseLogicalHeight)
+        overlay["GUI"].Show("Hide w" . baseLogicalWidth . " h" . baseLogicalHeight)
+        DllCall("User32\GetWindowRect", "Ptr", overlay["GUI"].Hwnd, "Ptr", windowRectangleBuffer)
+        visualWidth := NumGet(windowRectangleBuffer, 8, "Int") - NumGet(windowRectangleBuffer, 0, "Int")
+        adjustAttemptsForWidth += 1
+    }
+
+    adjustAttemptsForHeight := 0
+    while Mod(visualHeight, 2) && adjustAttemptsForHeight < 6 {
+        baseLogicalHeight += 1
+        overlayLinesControl.Move(, , baseLogicalWidth, baseLogicalHeight)
+        overlay["GUI"].Show("Hide w" . baseLogicalWidth . " h" . baseLogicalHeight)
+        DllCall("User32\GetWindowRect", "Ptr", overlay["GUI"].Hwnd, "Ptr", windowRectangleBuffer)
+        visualHeight := NumGet(windowRectangleBuffer, 12, "Int") - NumGet(windowRectangleBuffer, 4, "Int")
+        adjustAttemptsForHeight += 1
+    }
+
+    MonitorGetWorkArea(, &workAreaLeft, &workAreaTop, &workAreaRight, &workAreaBottom)
+    workAreaWidth  := workAreaRight  - workAreaLeft
+    workAreaHeight := workAreaBottom - workAreaTop
+
+    centeredX := Round(workAreaLeft + (workAreaWidth  - visualWidth)  / 2)
+    centeredY := Round(workAreaTop  + (workAreaHeight - visualHeight) / 2)
+
+    overlay["GUI"].Show("x" . centeredX . " y" . centeredY . " NoActivate")
+    WinSetTransparent(transparencyValue, overlay["GUI"].Hwnd)
+
+    overlay["Initialized"] := true
+
+    LogOperationCompleted(operationTrace)
 }
 
 OverlayChangeTransparency(transparencyValue) {
@@ -991,7 +1083,7 @@ OverlayChangeTransparency(transparencyValue) {
     LogOperationCompleted(operationTrace)
 }
 
-OverlayChangeVisibility() {
+OverlaySetMethodVisibility(methodNameInput, visibilityMode) {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
@@ -1003,81 +1095,31 @@ OverlayChangeVisibility() {
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
+        visibilityModeWhitelist := Format('"{1}", "{2}"', "Hide", "Show")
+        RegisterMethod("methodNameInput As String, visibilityMode As String [Whitelist: " . visibilityModeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [], "Overlay Change Visibility")
-    operationTrace := LogOperationStart(operationTrace)
-
-    if DllCall("User32\IsWindowVisible", "Ptr", overlay["GUI"].Hwnd) {
-        overlay["GUI"].Hide()
-    } else {
-        overlay["GUI"].Show("NoActivate")
-    }
-
-    LogOperationCompleted(operationTrace)
-}
-
-OverlayHideLogForMethod(methodNameInput) {
-    static timingBuffer     := Buffer(24, 0)
-    static qpcPrePointer    := timingBuffer.Ptr
-    static timestampPointer := timingBuffer.Ptr + 8
-    static qpcPostPointer   := timingBuffer.Ptr + 16
-
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
-    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
-
-    static methodName := A_ThisFunc
-    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("methodNameInput As String", methodName, A_LineFile, A_LineNumber + 2, Map())
-    }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [methodNameInput], "Overlay Hide Log for Method")
-    overlayValue   := "Overlay Hide Log for Method (" . methodNameInput . ")"
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [methodNameInput, visibilityMode], "Overlay Set Method Visibility")
+    overlayValue   := "Overlay Set Method Visibility (" . visibilityMode . ": " . methodNameInput . ")"
     operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     global methodRegistry
 
-    if !methodRegistry.Has(methodNameInput) {
-        LogOperationFailed(operationTrace, A_LineNumber, 'Method "' . methodNameInput . '" not registered.')
-    }
-
-    methodRegistry[methodNameInput]["Overlay Log"] := false
-
-    LogOperationCompleted(operationTrace)
-}
-
-OverlayShowLogForMethod(methodNameInput) {
-    static timingBuffer     := Buffer(24, 0)
-    static qpcPrePointer    := timingBuffer.Ptr
-    static timestampPointer := timingBuffer.Ptr + 8
-    static qpcPostPointer   := timingBuffer.Ptr + 16
-
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
-    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
-
-    static methodName := A_ThisFunc
-    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("methodNameInput As String", methodName, A_LineFile, A_LineNumber + 2, Map())
-    }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [methodNameInput], "Overlay Show Log for Method")
-    overlayValue   := "Overlay Show Log for Method (" . methodNameInput . ")"
-    operationTrace := LogOperationStart(operationTrace, overlayValue)
-
-    global methodRegistry
+    overlayLogEnabled := (visibilityMode = "Show")
+        ? true
+        : false
 
     if methodRegistry.Has(methodNameInput) {
-        methodRegistry[methodNameInput]["Overlay Log"] := true
+        methodRegistry[methodNameInput]["Overlay Log"] := overlayLogEnabled
     } else {
         methodRegistry[methodNameInput] := Map(
-            "Overlay Log", true
+            "Overlay Log", overlayLogEnabled
         )
     }
 
     LogOperationCompleted(operationTrace)
 }
 
-OverlayStart() {
+OverlaySetVisibility(visibilityMode) {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
@@ -1089,81 +1131,35 @@ OverlayStart() {
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("", methodName, A_LineFile, A_LineNumber + 7, Map(
-            "Base Logical Width", Map("Default", 960, "Floor", 640, "Ceiling", 7680),
-            "Base Logical Height", Map("Default", 920, "Floor", 480, "Ceiling", 4320),
-            "Overlay Transparency", Map("Default", 172, "Floor", 0, "Ceiling", 255),
-            "Font Size", Map("Default", 10, "Floor", 6, "Ceiling", 24)
-        ))
+        visibilityModeWhitelist := Format('"{1}", "{2}"', "Hide", "Show")
+        RegisterMethod("visibilityMode As String [Whitelist: " . visibilityModeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [], "Overlay Start")
-    operationTrace := LogOperationStart(operationTrace)
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [visibilityMode], "Overlay Set Visibility")
+    overlayValue   := "Overlay Set Visibility (" . visibilityMode . ")"
+    operationTrace := LogOperationStart(operationTrace, overlayValue)
 
-    global overlay
+    isWindowVisible := DllCall("IsWindowVisible", "Ptr", overlay["GUI"].Hwnd, "Int")
 
-    settings := methodRegistry[methodName]["Settings"]
+    if visibilityMode = "Show" {
+        if isWindowVisible {
+            LogOperationSkipped(operationTrace)
+            return
+        }
 
-    baseLogicalWidth    := settings["Base Logical Width"]["Value"]
-    baseLogicalHeight   := settings["Base Logical Height"]["Value"]
-    overlayTransparency := settings["Overlay Transparency"]["Value"]
-    fontSize            := settings["Font Size"]["Value"]
+        overlay["GUI"].Show("NoActivate")
+    } else {
+        if !isWindowVisible {
+            LogOperationSkipped(operationTrace)
+            return
+        }
 
-    overlay["GUI"].BackColor := "0x000000"
-    overlay["GUI"].SetFont("s" . fontSize . " cWhite", "Consolas")
-    overlay["GUI"].MarginX := 0
-    overlay["GUI"].MarginY := 0
-
-    statusTextControl := overlay["GUI"].Add("Text", "vStatusText w" . baseLogicalWidth . " h" . baseLogicalHeight . " +0x1", "")
-
-    measureVisualRectangle := () => (
-        overlay["GUI"].Show("Hide AutoSize"),
-        rectBuffer := Buffer(16, 0),
-        DllCall("Dwmapi\DwmGetWindowAttribute", "Ptr", overlay["GUI"].Hwnd, "Int", 9, "Ptr", rectBuffer, "Int", 16),
-        Map(
-            "Left",   NumGet(rectBuffer,  0, "Int"),
-            "Top",    NumGet(rectBuffer,  4, "Int"),
-            "Right",  NumGet(rectBuffer,  8, "Int"),
-            "Bottom", NumGet(rectBuffer, 12, "Int")
-        )
-    )
-
-    visualRectangle := measureVisualRectangle()
-    visualWidth     := visualRectangle["Right"]  - visualRectangle["Left"]
-    visualHeight    := visualRectangle["Bottom"] - visualRectangle["Top"]
-
-    ; Ensure the *visual* size is even on both axes. If an axis is odd, nudge the client by +1 logical pixel on that axis and re-measure.
-    adjustAttemptsForWidth := 0
-    while Mod(visualWidth, 2) && adjustAttemptsForWidth < 6 {
-        baseLogicalWidth += 1
-        statusTextControl.Move(, , baseLogicalWidth, baseLogicalHeight)
-        visualRectangle := measureVisualRectangle()
-        visualWidth     := visualRectangle["Right"] - visualRectangle["Left"]
-        adjustAttemptsForWidth += 1
+        overlay["GUI"].Hide()
     }
-
-    adjustAttemptsForHeight := 0
-    while Mod(visualHeight, 2) && adjustAttemptsForHeight < 6 {
-        baseLogicalHeight += 1
-        statusTextControl.Move(, , baseLogicalWidth, baseLogicalHeight)
-        visualRectangle := measureVisualRectangle()
-        visualHeight    := visualRectangle["Bottom"] - visualRectangle["Top"]
-        adjustAttemptsForHeight += 1
-    }
-
-    MonitorGetWorkArea(1, &workLeft, &workTop, &workRight, &workBottom)
-    workAreaWidth  := workRight  - workLeft
-    workAreaHeight := workBottom - workTop
-
-    centeredX := Round(workLeft + (workAreaWidth  - visualWidth)  / 2)
-    centeredY := Round(workTop  + (workAreaHeight - visualHeight) / 2)
-
-    overlay["GUI"].Show("x" . centeredX . " y" . centeredY . " NoActivate")
-    WinSetTransparent(overlayTransparency, overlay["GUI"].Hwnd)
 
     LogOperationCompleted(operationTrace)
 }
 
-OverlayUpdateCustomLine(overlayKey, overlayValue := "") {
+OverlayUpdateCustomLine(overlayKey, overlayValue := "", overlayStatus := "") {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
@@ -1175,14 +1171,15 @@ OverlayUpdateCustomLine(overlayKey, overlayValue := "") {
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("overlayKey As Integer, overlayValue As String [Optional] [Constraint: Single Line]", methodName, A_LineFile, A_LineNumber + 2, Map())
+        overlayStatusWhitelist := Format('"{1}", "{2}", "{3}", "{4}"', "Running", "Completed", "Failed", "Skipped")
+        RegisterMethod("overlayKey As Integer, overlayValue As String [Optional] [Constraint: Single Line], overlayStatus As String [Optional] [Whitelist: " . overlayStatusWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [overlayKey, overlayValue])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [overlayKey, overlayValue, overlayStatus])
 
     operationTrace["Operation Sequence Number Symbol"] := EncodeIntegerToBase(operationTrace["Operation Sequence Number"], 94)
 
     operationSequenceNumber := operationTrace["Operation Sequence Number Symbol"]
-    status                  := "B"
+    status                  := "R"
     queryPerformanceCounter := EncodeIntegerToBase(operationTrace["Query Performance Counter"] - system["Telemetry"]["QPC Midpoint Timestamp"], 94)
     utcTimestampFileTime    := operationTrace["UTC Timestamp File Time"] - system["Telemetry"]["UTC Timestamp File Time"]
     methodOrContext         := operationTrace["Method Name Symbol"]
@@ -1195,18 +1192,61 @@ OverlayUpdateCustomLine(overlayKey, overlayValue := "") {
         utcTimestampFileTime := EncodeIntegerToBase(utcTimestampFileTime, 80)
     }
 
+    if overlayStatus != "" {
+        argumentsOrErrorMessage := "\" . symbolLedger["Whitelist"][overlayStatus] . "\"
+    }
+
     logRecord := operationSequenceNumber . "|" . status . "|" . queryPerformanceCounter . "|" . utcTimestampFileTime . "|" . methodOrContext . "|" . argumentsOrErrorMessage . "|" . overlayKey . "|" . overlayValueSymbol
 
     (logToFile)
         ? FileAppend(logRecord . system["Constants"]["New Line"], system["Paths"]["Operation Log"], "UTF-8-RAW")
         : system["Logging"]["Operation Log"].Push(logRecord)
 
-    OverlayUpdateLine(overlayKey, overlayValue)
+    renderedOverlayValue := overlayValue
+    if overlayStatus != "" {
+        renderedOverlayValue .= overlay["Status"][overlayStatus]
+    }
+
+    OverlayUpdateLine(overlayKey, renderedOverlayValue)
 
     LogOperationCompleted(operationTrace)
 }
 
-StopMacro() {
+; Overlay Methods: Core
+
+OverlayUpdateLine(overlayKey, overlayValue) {
+    global overlay
+
+    if !overlay["Lines"].Has(overlayKey) {
+        overlay["Order"].Push(overlayKey)
+    }
+
+    overlay["Lines"][overlayKey] := overlayValue
+
+    renderedOverlayText := ""
+    for lineIndex, currentOverlayKey in overlay["Order"] {
+        if lineIndex > 1 {
+            renderedOverlayText .= "`n"
+        }
+
+        renderedOverlayText .= overlay["Lines"][currentOverlayKey]
+    }
+
+    overlay["GUI"]["OverlayLines"].Text := renderedOverlayText
+}
+
+OverlayUpdateStatus(operationTrace, overlayStatus) {
+    global overlay
+
+    overlayKey           := operationTrace["Overlay Key"]
+    renderedOverlayValue := operationTrace["Overlay Value"] . overlay["Status"][overlayStatus]
+
+    OverlayUpdateLine(overlayKey, renderedOverlayValue)
+}
+
+; Overlay Methods: Helper
+
+OverlayIsVisible() {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
@@ -1220,10 +1260,11 @@ StopMacro() {
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [], "Stop Macro")
-    operationTrace := LogOperationStart(operationTrace)
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
 
-    LogOperationFailed(operationTrace, A_LineNumber, "Macro stopped early by pressing escape.")
+    windowVisible := DllCall("IsWindowVisible", "Ptr", overlay["GUI"].Hwnd, "Int") != 0
+
+    return windowVisible
 }
 
 ; **************************** ;
@@ -1558,13 +1599,10 @@ LogOperationFailed(operationTrace, errorLineNumber := 0, errorMessage := "") {
     declaration              := RegExReplace(methodRegistry[operationTrace["Method Name"]]["Declaration"], " <\d+>$", "")
     parametersAndArguments   := methodRegistry[operationTrace["Method Name"]]["Parameters"] != "" ? "Parameters: " . methodRegistry[operationTrace["Method Name"]]["Parameters"] . newLine . "Arguments: " . operationTrace["Arguments Full"] . newLine : ""
     errorMessageDialogPrompt := "Declaration: " .  declaration . " (" . system["Runtime"]["Library Release"] . ")" . newLine . parametersAndArguments . "Line Number: " . errorLineNumber . newLine
-    errorMessageOperationLog := RegisterSymbol(StrReplace(errorMessageDialogPrompt . "Error Output: " . errorMessage, newLine, "|"), "Error")
+    errorMessageOperationLog := RegisterSymbol(errorMessage, "Error")
     windowTitle              := "AutoHotkey v" . system["Runtime"]["AutoHotkey Version"] . ": " . A_ScriptName
 
-    context := ""
-    if operationTrace.Has("Context") {
-        context := RegisterSymbol(operationTrace["Context"], "Context")
-    }
+    context := RegisterSymbol(operationTrace.Get("Context", ""), "Context")
 
     if operationTrace.Has("Overlay Key") {
         OverlayUpdateStatus(operationTrace, "Failed")
@@ -1695,7 +1733,28 @@ LogOperationSkipped(operationTrace) {
     }
 }
 
+FlushLogsToFile() {
+    global logToFile
+    global system
+
+    logging   := system["Logging"]
+    logToFile := true
+
+    for logKey in ["Execution Log", "Operation Log", "Telemetry Log"] {
+        if logging[logKey].Length {
+            BatchAppendLog(logKey, logging[logKey])
+            logging[logKey] := []
+        }
+    }
+
+    if logging["Symbol Ledger"].Length {
+        BatchAppendSymbolLedger("", logging["Symbol Ledger"])
+        logging["Symbol Ledger"] := []
+    }
+}
+
 LogTelemetry() {
+    global logToFile
     global system
 
     configuration := system["Configuration"]
@@ -1774,36 +1833,10 @@ LogTelemetry() {
 
         logging["Telemetry Log"].Push(RegisterSymbol(label, "Label") . "|" . value)
     }
-}
 
-OverlayUpdateLine(overlayKey, overlayValue) {
-    global overlay
-
-    if !overlay["Lines"].Has(overlayKey) {
-        overlay["Order"].Push(overlayKey)
-    }
-    overlay["Lines"][overlayKey] := overlayValue
-
-    newText := ""
-    for lineKey in overlay["Order"] {
-        newText .= (newText != "" ? "`n" : "") . overlay["Lines"][lineKey]
-    }
-    overlay["GUI"]["StatusText"].Text := newText
-}
-
-OverlayUpdateStatus(operationTrace, newStatus) {
-    global overlay
-
-    overlaykey := operationTrace["Overlay Key"]
-
-    currentText := overlay["Lines"][overlayKey]
-    switch newStatus {
-        case "Skipped":
-            OverlayUpdateLine(overlayKey, StrReplace(currentText, overlay["Status"]["Running"], overlay["Status"]["Skipped"]))
-        case "Completed":
-            OverlayUpdateLine(overlayKey, StrReplace(currentText, overlay["Status"]["Running"], overlay["Status"]["Completed"]))
-        case "Failed":
-            OverlayUpdateLine(overlayKey, StrReplace(currentText, overlay["Status"]["Running"], overlay["Status"]["Failed"]))
+    if logToFile {
+        BatchAppendLog("Telemetry Log", logging["Telemetry Log"])
+        logging["Telemetry Log"] := []
     }
 }
 
@@ -2436,27 +2469,4 @@ BatchAppendSymbolLedger(symbolType := "", symbolLedgerLines := []) {
                 : system["Logging"]["Symbol Ledger"].Push(consolidatedSymbolLedger)
         }
     }
-}
-
-OverlayIsVisible() {
-    static timingBuffer     := Buffer(24, 0)
-    static qpcPrePointer    := timingBuffer.Ptr
-    static timestampPointer := timingBuffer.Ptr + 8
-    static qpcPostPointer   := timingBuffer.Ptr + 16
-
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
-    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
-
-    static methodName := A_ThisFunc
-    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
-    }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
-
-    static isWindowVisiblePointer := DllCall("Kernel32\GetProcAddress", "Ptr", DllCall("Kernel32\GetModuleHandleW", "Str", "user32.dll", "Ptr"), "AStr", "IsWindowVisible", "Ptr")
-
-    windowVisible := DllCall(isWindowVisiblePointer, "Ptr", overlay["GUI"].Hwnd, "Int") != 0
-
-    return windowVisible
 }

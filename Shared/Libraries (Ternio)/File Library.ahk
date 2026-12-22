@@ -702,7 +702,7 @@ GetTextFileLineCount(filePath) {
     return totalLineCount
 }
 
-ParseDelimitedRowsToArrayOfMaps(content, delimiter := "|") {
+ParseDelimitedRowsToArrayOfMaps(content, delimiter := "|", expectedHeader := "") {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
@@ -714,9 +714,13 @@ ParseDelimitedRowsToArrayOfMaps(content, delimiter := "|") {
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("content As String, delimiter As String [Optional: |]", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("content As String, delimiter As String [Optional: |], expectedHeader As String [Optional] [Constraint: Single Line]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [content, delimiter])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [content, delimiter, expectedHeader])
+
+    if delimiter = "" {
+        LogOperationFailed(operationTrace, A_LineNumber, "Delimiter cannot be empty, use a dummy character which won't exist.")
+    }
 
     if content = "" {
         LogOperationFailed(operationTrace, A_LineNumber, "File is empty.")
@@ -733,6 +737,25 @@ ParseDelimitedRowsToArrayOfMaps(content, delimiter := "|") {
     }
 
     headerNames := StrSplit(allLines[1], delimiter)
+
+    if expectedHeader != "" {
+        expectedHeaders := StrSplit(expectedHeader, delimiter)
+        maxColumns := Max(expectedHeaders.Length, headerNames.Length)
+
+        Loop maxColumns {
+            if A_Index > headerNames.Length {
+                LogOperationFailed(operationTrace, A_LineNumber, "Header column #" . A_Index . " is missing. Expected " . '"' . expectedHeaders[A_Index] . '"' . ".")
+            }
+
+            if A_Index > expectedHeaders.Length {
+                LogOperationFailed(operationTrace, A_LineNumber, "Unexpected extra header column #" . A_Index . ": " . '"' . headerNames[A_Index] . '"' . ".")
+            }
+
+            if headerNames[A_Index] !== expectedHeaders[A_Index] {
+                LogOperationFailed(operationTrace, A_LineNumber, "Header mismatch at column #" . A_Index . ". Expected " . '"' . expectedHeaders[A_Index] . '"' . ", got " . '"' . headerNames[A_Index] . '"' . ".")
+            }
+        }
+    }
 
     arrayOfMaps := []
     Loop allLines.Length - 1 {

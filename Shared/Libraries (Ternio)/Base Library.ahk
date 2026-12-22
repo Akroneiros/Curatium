@@ -5,9 +5,10 @@
 #Include Image Library.ahk
 #Include Logging Library.ahk
 
-$Esc:: {
+*$Esc:: {
+    Critical "On"
+
     if system["Logging"]["Cycle"] != "Stopped" {
-        Critical "On"
         StopMacro()
     } else {
         ExitApp()
@@ -18,8 +19,9 @@ global applicationRegistry := Map()
 global imageRegistry := Map()
 global methodRegistry := Map()
 global overlay := Map(
-    "GUI", Gui("+AlwaysOnTop -Caption +ToolWindow +E0x80000 +E0x20 +DPIScale -SysMenu -Border"),
     "Counter", 0,
+    "GUI", Gui("+AlwaysOnTop -Caption +ToolWindow +E0x80000 +E0x20 +DPIScale -SysMenu -Border"),
+    "Initialized", false,
     "Lines", Map(),
     "Order", [],
     "Status", Map(
@@ -423,9 +425,9 @@ PerformMouseActionAtCoordinates(mouseAction, coordinatePair) {
     x := coordinates[1] + 0
     y := coordinates[2] + 0
 
-    overlayVisibility := OverLayIsVisible()
-    if overlayVisibility {
-        OverlayChangeVisibility()
+    overlayWasVisible := OverlayIsVisible()
+    if overlayWasVisible {
+        OverlaySetVisibility("Hide")
     }
 
     modeBeforeAction := A_CoordModeMouse
@@ -456,8 +458,8 @@ PerformMouseActionAtCoordinates(mouseAction, coordinatePair) {
 
     CoordMode("Mouse", modeBeforeAction)
 
-    if overlayVisibility {
-        OverlayChangeVisibility()
+    if overlayWasVisible {
+        OverlaySetVisibility("Show")
     }
 
     LogOperationCompleted(operationTrace)
@@ -786,7 +788,7 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
     static hexadecimalAllowedCharactersMessage     := "Only 0–9, A–F, and a–f are allowed."
     static windowsInvalidFilenameCharactersPattern := '[\\/:*?"<>|]'
     static windowsInvalidFilenameCharactersList    := '\ / : * ? " < > |'
-    static windowsReservedDeviceNamesPattern       := "i)^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$"
+    static windowsReservedDeviceNamesPattern       := "i)^(CON|PRN|AUX|NUL|COM[1-9\x{00B9}\x{00B2}\x{00B3}]|LPT[1-9\x{00B9}\x{00B2}\x{00B3}]) *(\..*)?\z"
 
     static baseCharacterSets := Map(
         "Base94", GetBaseCharacterSet(94).DigitMap,
@@ -833,6 +835,12 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
         case "Float":
             if Type(dataValue) != "Float" {
                 return "Data Type must be a Float."
+            } else {
+                switch constraint {
+                    case "":
+                    default:
+                        return constraint . " is not a recognized constraint."
+                }
             }
         case "Integer":
             if Type(dataValue) != "Integer" {
@@ -840,6 +848,12 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
             } else {
                 switch constraint {
                     case "":
+                    case "Base":
+                        switch dataValue {
+                            case 20, 26, 52, 62, 70, 80, 86, 94:
+                            default:
+                                return constraint . " is invalid (must be 20, 26, 52, 62, 70, 80, 86 or 94)."
+                        }
                     case "Boolean":
                         if dataValue < 0 || dataValue > 1 {
                             return constraint . " is invalid (must be between 0 and 1)."
@@ -940,30 +954,25 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
         case "Map":
             if Type(dataValue) != "Map" {
                 return "Data Type must be a Map."
+            } else {
+                switch constraint {
+                    case "":
+                    default:
+                        return constraint . " is not a recognized constraint."
+                }
             }
         case "Object": ; Data Type has no validation.
             switch constraint {
                 case "":
                 case "COM Object":
-                    requiredMemberName := ""
-                    probePropertyName  := ""
-
                     if !IsObject(dataValue) {
                         return constraint . " must be an object."
                     } else if !(dataValue is ComValue) {
                         return constraint . " must be a ComValue/ComObject (got " . Type(dataValue) . ")."
-                    } else if ComObjValue(dataValue) = 0 {
-                        return constraint . " has a null COM pointer."
                     } else if (variantType := ComObjType(dataValue)) != 9 && variantType != 13 {
                         return constraint . " is not a COM dispatch or unknown interface."
-                    } else if requiredMemberName != "" && !HasProp(dataValue, requiredMemberName) {
-                        return constraint . " is missing required member (" . requiredMemberName . ")."
-                    } else if probePropertyName != "" {
-                        try {
-                            _ := dataValue.%probePropertyName%
-                        } catch {
-                            return constraint . " failed live probe on (" . probePropertyName . ")."
-                        }
+                    } else if ComObjValue(dataValue) = 0 {
+                        return constraint . " has a null COM pointer."
                     }
                 default:
                     return constraint . " is not a recognized constraint."
@@ -980,7 +989,7 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                         if !system["Mappings"]["Application Names"].Has(dataValue) {
                             return constraint . " is not supported."
                         }
-                    case "Base52", "Base62", "Base66", "Base80", "Base86", "Base90", "Base92", "Base94":
+                    case "Base20", "Base26", "Base52", "Base62", "Base70", "Base80", "Base86", "Base94":
                         baseCharacterSet := baseCharacterSets[constraint]
 
                         Loop Parse dataValue {
@@ -1054,55 +1063,57 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                             return constraint . " must not contain any colon."
                         } else if SubStr(dataValue, -1) != "\" {
                             return constraint . " must end with a backslash \."
+                        } else if InStr(dataValue, "\\", , 2) {
+                            return constraint . " must not contain consecutive backslashes."
                         } else if RegExMatch(dataValue, '[\x00-\x1F/<>"|?*]') {
                             return constraint . " contains an invalid character."
                         } else if !DirExist(dataValue) && constraint = "Directory" {
                             return constraint . " doesn't exist."
                         }
                     case "Display Resolution":
-                        if !system["Constants"]["Resolution Counters"].Has(dataValue) {
-                            if !RegExMatch(dataValue, "^[1-9]\d*x[1-9]\d*$") {
+                        if !system["Constants"]["Display Resolution Identifiers"].Has(dataValue) {
+                            if !RegExMatch(dataValue, "^[1-9]\d*x[1-9]\d*\z") {
                                 return constraint . ' "' . dataValue . '" is invalid (must be positive width and height separated by x).'
                             }
 
                             displayResolutionParts      := StrSplit(dataValue, "x")
                             displayResolutionPixelCount := displayResolutionParts[1] * displayResolutionParts[2]
 
-                            closestResolutionKey := ""
-                            smallestDifference   := -1
+                            closestDisplayResolutionKey := ""
+                            smallestDifference          := -1
 
-                            for resolution in system["Constants"]["Resolutions"] {
-                                currentDifference := Abs(displayResolutionPixelCount - resolution["Total Pixel Count"])
+                            for displayResolution in system["Constants"]["Display Resolutions"] {
+                                currentDifference := Abs(displayResolutionPixelCount - displayResolution["Total Pixel Count"])
 
                                 if smallestDifference = -1 || currentDifference < smallestDifference {
-                                    smallestDifference   := currentDifference
-                                    closestResolutionKey := resolution["Resolution"]
+                                    smallestDifference          := currentDifference
+                                    closestDisplayResolutionKey := displayResolution["Display Resolution"]
                                 }
                             }
 
-                            return constraint . ' "' . dataValue . '" is not supported. Closest supported value is ' . closestResolutionKey . "."
+                            return constraint . ' "' . dataValue . '" is not supported. Closest supported value is ' . closestDisplayResolutionKey . "."
                         }
                     case "DPI Scale":
-                        if !system["Constants"]["Scale Counters"].Has(dataValue) {
-                            if !RegExMatch(dataValue, "^[1-9]\d*%$") {
+                        if !system["Constants"]["DPI Scale Identifiers"].Has(dataValue) {
+                            if !RegExMatch(dataValue, "^[1-9]\d*%\z") {
                                 return constraint . ' "' . dataValue . '" is invalid (must be a positive integer followed by %).'
                             }
 
                             dpiScalePercent                   := RTrim(dataValue, "%") + 0
-                            closestScaleValue                 := 0
+                            closestDpiScaleValue              := 0
                             minimumDifferenceBetweenDpiValues := -1
 
-                            for scale in system["Constants"]["Scales"] {
-                                currentDpiScaleValue              := RTrim(scale["Scale"], "%") + 0
+                            for dpiScale in system["Constants"]["DPI Scales"] {
+                                currentDpiScaleValue              := RTrim(dpiScale["DPI Scale"], "%") + 0
                                 differenceBetweenCurrentAndTarget := Abs(currentDpiScaleValue - dpiScalePercent)
 
-                                if minimumDifferenceBetweenDpiValues = -1 || differenceBetweenCurrentAndTarget < minimumDifferenceBetweenDpiValues || (differenceBetweenCurrentAndTarget = minimumDifferenceBetweenDpiValues && currentDpiScaleValue > closestScaleValue) {
+                                if minimumDifferenceBetweenDpiValues = -1 || differenceBetweenCurrentAndTarget < minimumDifferenceBetweenDpiValues || (differenceBetweenCurrentAndTarget = minimumDifferenceBetweenDpiValues && currentDpiScaleValue > closestDpiScaleValue) {
                                     minimumDifferenceBetweenDpiValues := differenceBetweenCurrentAndTarget
-                                    closestScaleValue                 := currentDpiScaleValue
+                                    closestDpiScaleValue              := currentDpiScaleValue
                                 }
                             }
 
-                            return constraint . ' "' . dataValue . '" is not supported. Closest supported value is ' . closestScaleValue . "%."
+                            return constraint . ' "' . dataValue . '" is not supported. Closest supported value is ' . closestDpiScaleValue . "%."
                         }
                     case "Drive Letter", "Valid Drive Letter":
                         dataValueLength := StrLen(dataValue)
@@ -1138,7 +1149,7 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                         } else if dataValue = "." || dataValue = ".." {
                             return constraint . " is reserved."
                         } else if RegExMatch(dataValue, windowsReservedDeviceNamesPattern) {
-                            return constraint . " uses a reserved device name (CON, PRN, AUX, NUL, COM1–COM9, LPT1–LPT9)."
+                            return constraint . " uses a reserved device name."
                         } else if Trim(dataValue, " .") = "" {
                             return constraint . " can't consist only of spaces or periods."
                         } else if SubStr(dataValue, -1) = "." {
@@ -1153,6 +1164,54 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
 
                         if invalidPosition := RegExMatch(dataValue, "[^0-9A-Fa-f]", &invalidMatch) {
                             return constraint . ' contains the invalid character "' . invalidMatch[] . '" at position ' . invalidPosition . ". " . hexadecimalAllowedCharactersMessage
+                        }
+                    case "Image Library Filename":
+                        if InStr(dataValue, "\") || InStr(dataValue, "/") || InStr(dataValue, ":") {
+                            return constraint . " must be a filename only, not a path."
+                        }
+
+                        SplitPath(dataValue, , , &fileExtension, &filenameWithoutExtension)
+
+                        if fileExtension != "png" {
+                            return constraint . " must have a .png extension."
+                        }
+
+                        lastOpenParenthesisIndex  := InStr(filenameWithoutExtension, "(", "On", -1)
+                        lastCloseParenthesisIndex := InStr(filenameWithoutExtension, ")", "On", -1)
+
+                        if !lastOpenParenthesisIndex || !lastCloseParenthesisIndex || lastCloseParenthesisIndex < lastOpenParenthesisIndex || lastCloseParenthesisIndex != StrLen(filenameWithoutExtension) {
+                            return constraint . ' must end with "(Horizontal Range, Vertical Range)".'
+                        }
+
+                        baseTextWithoutRanges := RTrim(SubStr(filenameWithoutExtension, 1, lastOpenParenthesisIndex - 1), " ")
+                        rangeContent          := SubStr(filenameWithoutExtension, lastOpenParenthesisIndex + 1, lastCloseParenthesisIndex - lastOpenParenthesisIndex - 1)
+                        rangeParts            := StrSplit(rangeContent, ",", " ")
+
+                        if rangeParts.Length != 2 {
+                            return constraint . " must contain exactly two percent ranges (horizontal, vertical)."
+                        }
+
+                        for rangePart in rangeParts {
+                            validationResult := ValidateDataUsingConstraint(rangePart, "String", "Percent Range")
+                            if validationResult != "" {
+                                return constraint . " " . validationResult
+                            }
+                        }
+
+                        resolutionAndScaleParts := StrSplit(baseTextWithoutRanges, "@", " ")
+
+                        if resolutionAndScaleParts.Length != 2 {
+                            return constraint . ' must follow the format "Display Resolution @ DPI Scale (Horizontal Range, Vertical Range).png".'
+                        }
+
+                        resolutionValidation := ValidateDataUsingConstraint(resolutionAndScaleParts[1], "String", "Display Resolution")
+                        if resolutionValidation != "" {
+                            return constraint . " " . resolutionValidation
+                        }
+
+                        scaleValidation := ValidateDataUsingConstraint(resolutionAndScaleParts[2], "String", "DPI Scale")
+                        if scaleValidation != "" {
+                            return constraint . " " . scaleValidation
                         }
                     case "ISO Date", "ISO Date Time", "Raw Date Time":
                         dataValueLength := StrLen(dataValue)
@@ -1257,10 +1316,16 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                             }
                         }
                     case "Path", "Valid Path":
+                        if !InStr(dataValue, "\") {
+                            return constraint . " must include a directory path."
+                        }
+
                         SplitPath(dataValue, &filename, &directoryPath)
                         directoryPath := directoryPath . "\"
 
-                        if RegExMatch(filename, "[\x00-\x1F]") {
+                        if filename = "" {
+                            return constraint . " is missing a filename."
+                        } else if RegExMatch(filename, "[\x00-\x1F]") {
                             return constraint . " Filename contains control characters (ASCII 0–31)."
                         } else if RegExMatch(filename, windowsInvalidFilenameCharactersPattern) {
                             return constraint . " Filename contains invalid characters (" . windowsInvalidFilenameCharactersList . ")."
@@ -1298,7 +1363,7 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                     case "Percent Range":
                         dataValue := StrReplace(dataValue, ",", ".")
 
-                        if !RegExMatch(dataValue, "^\d{1,3}(?:\.\d)?-\d{1,3}(?:\.\d)?$") {
+                        if !RegExMatch(dataValue, "^\d{1,3}(?:\.\d)?-\d{1,3}(?:\.\d)?\z") {
                             return constraint . " must be two numbers (0–100) with up to one decimal, separated by -."
                         } else {
                             parts  := StrSplit(dataValue, "-")
@@ -1318,7 +1383,7 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
 
                         if dataValueLength != 64 {
                             return constraint . " expected length is 64 but got " . dataValueLength . "."
-                        } else if !RegExMatch(dataValue, "^[0-9a-fA-F]+$") {
+                        } else if !RegExMatch(dataValue, "^[0-9a-fA-F]+\z") {
                             return constraint . " must be hex digits only. " . hexadecimalAllowedCharactersMessage
                         }
                     case "Single Line":
@@ -1457,7 +1522,7 @@ CombineExcelCode(mainCode, spreadsheetOperationsTemplate, excelApplication) {
         LogOperationFailed(operationTrace, A_LineNumber, "Excel language is different from what has been saved in memory.")
     }
 
-    dictionaries := ["cellStyles", "environment", "international", "methodRegistry", "paths", "report", "telemetry"]
+    dictionaries := ["cellStyles", "directories", "environment", "international", "methodRegistry", "report", "telemetry"]
     for dictionary in dictionaries {
         if !InStr(spreadsheetOperationsTemplate["Intro Code"], "Public " . dictionary . " As Object") {
             combinedExcelCode := spreadsheetOperationsTemplate["Intro Code"] . newLine . newLine . mainCode . newLine . newLine . spreadsheetOperationsTemplate["Outro Code"]
@@ -1490,9 +1555,9 @@ CombineExcelCode(mainCode, spreadsheetOperationsTemplate, excelApplication) {
     }
 
     cellStylesVba    := applicationRegistry["Excel"]["Cell Styles VBA"]
+    directoriesVba   := applicationRegistry["Excel"]["Directories VBA"]
     environmentVba   := applicationRegistry["Excel"]["Environment VBA"] . '    environment("Run Identifier") = ' . ConvertStringToVbaStringExpression(system["Runtime"]["Run Identifier"]) . newLine
     internationalVba := applicationRegistry["Excel"]["International VBA"]
-    pathsVba         := applicationRegistry["Excel"]["Paths VBA"]
     telemetryVba     := ""
 
     excelTelemetry := Map(
@@ -1520,7 +1585,7 @@ CombineExcelCode(mainCode, spreadsheetOperationsTemplate, excelApplication) {
         }
     }
 
-    mainCodeCombined := StrReplace(mainCode, "Sub Startup()", "Sub Startup()" . newLine . cellStylesVba . environmentVba . internationalVba . pathsVba . telemetryVba)
+    mainCodeCombined := StrReplace(mainCode, "Sub Startup()", "Sub Startup()" . newLine . cellStylesVba . directoriesVba . environmentVba . internationalVba . telemetryVba)
 
     combinedExcelCode := spreadsheetOperationsTemplate["Intro Code"] . newLine . newLine . mainCodeCombined . newLine . newLine . spreadsheetOperationsTemplate["Outro Code"]
 

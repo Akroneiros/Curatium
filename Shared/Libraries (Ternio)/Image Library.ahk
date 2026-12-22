@@ -5,7 +5,7 @@
 #Include File Library.ahk
 #Include Logging Library.ahk
 
-ConvertImagesToBase64ImageLibrary(directoryPath) {
+BuildImageLibraryFromDirectory(directoryPath) {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
@@ -19,13 +19,13 @@ ConvertImagesToBase64ImageLibrary(directoryPath) {
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("directoryPath As String [Constraint: Directory]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath], "Convert Images to Base64 Image Library")
-    overlayValue   := "Convert Images to Base64 Image Library (" . directoryPath . ")"
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryPath], "Build Image Library from Directory")
+    overlayValue   := "Build Image Library from Directory (" . directoryPath . ")"
     operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     newLine       := system["Constants"]["New Line"]
-    headerCatalog := "Image Library Data Reference|Counter Reference|Display Resolution|DPI Scale|Horizontal Range|Vertical Range" . newLine
-    headerData    := "Name|Variant|Counter|SHA-256|Extension|Base64" . newLine
+    headerCatalog := "Image Library Data Reference|Data Identifier|Display Resolution|DPI Scale|Horizontal Range|Vertical Range" . newLine
+    headerData    := "Name|Variant|Data Identifier|SHA-256|Base64" . newLine
 
     SplitPath(RTrim(directoryPath, "\/"), &referenceDirectoryName)
     referenceIsApplication := false
@@ -42,6 +42,10 @@ ConvertImagesToBase64ImageLibrary(directoryPath) {
     if referenceIsApplication {
         imageLibraryDataReference := ExtractRowMapFromArrayOfMapsForKeyValueMatch(system["Mappings"]["Applications"], "Name", referenceDirectoryName)["Counter"]
     } else {
+        if IsInteger(referenceDirectoryName) {
+            LogOperationFailed(operationTrace, A_LineNumber, "Non-application directory name cannot be purely numeric: " . referenceDirectoryName)
+        }
+
         imageLibraryDataReference := referenceDirectoryName
     }
 
@@ -49,28 +53,30 @@ ConvertImagesToBase64ImageLibrary(directoryPath) {
         LogOperationFailed(operationTrace, A_LineNumber, "Image Library Catalog (" . referenceDirectoryName . ") already exists, remove before proceeding.")
     }
 
-    counter := 1
-    if FileExist(imageLibraryDataReferenceFilePath) {
+    dataIdentifier := 1
+    imageLibraryDataFileExists := FileExist(imageLibraryDataReferenceFilePath) != ""
+
+    if imageLibraryDataFileExists {
         imageLibraryDataReferenceHash    := GetFileHash(imageLibraryDataReferenceFilePath, "SHA-256")
         imageLibraryDataReferenceContent := ReadFileOnHashMatch(imageLibraryDataReferenceFilePath, imageLibraryDataReferenceHash)
         imageLibraryDataReferenceEntries := ParseDelimitedRowsToArrayOfMaps(imageLibraryDataReferenceContent)
+        imageLibraryDataReferenceEntries := ConvertValueForKeyInArrayOfMapsToInteger("Data Identifier", imageLibraryDataReferenceEntries)
 
+        highestDataIdentifier := 0
         for rowMap in imageLibraryDataReferenceEntries {
-            if counter < rowMap["Counter"] {
-                counter := rowMap["Counter"]
+            if highestDataIdentifier < rowMap["Data Identifier"] {
+                highestDataIdentifier := rowMap["Data Identifier"]
             }
         }
 
-        counter := counter + 1
-    }
-
-    counterModified := false
-    if counter != 1 {
-        counterModified := true
+        dataIdentifier := highestDataIdentifier + 1
     }
 
     catalogEntries  := []
     dataEntries     := []
+
+    pngBase64Signature := ExtractRowMapFromArrayOfMapsForKeyValueMatch(system["Mappings"]["File Signatures"], "Extension", "png")["Maximum Base64 Signature"]
+    pngSignatureLength := StrLen(pngBase64Signature)
 
     actionImageDirectories := GetDirectoriesFromDirectory(directoryPath)
     for actionDirectoryPath in actionImageDirectories {
@@ -80,74 +86,53 @@ ConvertImagesToBase64ImageLibrary(directoryPath) {
             LogOperationFailed(operationTrace, A_LineNumber, "Directory does not match format of Action Name (a...p): " . actionDirectoryName)
         }
 
-        actionName    := Trim(matchResults[1])
-        actionLetter  := matchResults[2]
-        hashToCounter := Map()
+        actionName           := Trim(matchResults[1])
+        actionLetter         := matchResults[2]
+        hashToDataIdentifier := Map()
 
         Loop Files, actionDirectoryPath . "*", "F" {
-            SplitPath(A_LoopFileName, , , , &filenameWithoutExtension)
-            lastOpenParenthesisIndex := InStr(filenameWithoutExtension, "(", "On", -1)
-            baseTextWithoutRanges    := RTrim(SubStr(filenameWithoutExtension, 1, lastOpenParenthesisIndex - 1))
-            rangeContent             := SubStr(filenameWithoutExtension, lastOpenParenthesisIndex + 1, InStr(filenameWithoutExtension, ")", "On", -1) - lastOpenParenthesisIndex - 1)
-
-            rangeParts := StrSplit(rangeContent, ",", " `t")
-
-            validation := unset
-            for rangePart in rangeParts {
-                validation := ValidateDataUsingConstraint(rangePart, "String", "Percent Range")
-
-                if validation != "" {
-                    subdirectory := StrSplit(RTrim(actionDirectoryPath, "\"), "\").Pop()
-                    LogOperationFailed(operationTrace, A_LineNumber, 'File "' . A_LoopFileName . '" in subdirectory "' . subdirectory . '" has invalid range value in parenthesis after percent. ' . validation)
-                }
+            filenameValidation := ValidateDataUsingConstraint(A_LoopFileName, "String", "Image Library Filename")
+            if filenameValidation != "" {
+                LogOperationFailed(operationTrace, A_LineNumber, 'File "' . A_LoopFileName . '" in subdirectory "' . actionDirectoryName . '": ' . filenameValidation)
             }
 
+            SplitPath(A_LoopFileName, , , , &filenameWithoutExtension)
+            lastOpenParenthesisIndex  := InStr(filenameWithoutExtension, "(", "On", -1)
+            lastCloseParenthesisIndex := InStr(filenameWithoutExtension, ")", "On", -1)
+            baseTextWithoutRanges     := RTrim(SubStr(filenameWithoutExtension, 1, lastOpenParenthesisIndex - 1))
+            rangeContent              := SubStr(filenameWithoutExtension, lastOpenParenthesisIndex + 1, lastCloseParenthesisIndex - lastOpenParenthesisIndex - 1)
+
+            rangeParts             := StrSplit(rangeContent, ",", " `t")
             horizontalPercentRange := rangeParts[1]
             verticalPercentRange   := rangeParts[2]
 
-            parts := StrSplit(baseTextWithoutRanges, "@", " `t")
-
-            resolutionValidation := ValidateDataUsingConstraint(parts[1], "String", "Display Resolution")
-            if resolutionValidation != "" {
-                LogOperationFailed(operationTrace, A_LineNumber, resolutionValidation . " " . A_LoopFileName ".")
-            }
-
-            scaleValidation := ValidateDataUsingConstraint(parts[2], "String", "DPI Scale")
-            if scaleValidation != "" {
-                LogOperationFailed(operationTrace, A_LineNumber, scaleValidation . " " . A_LoopFileName ".")
-            }
-
-            resolution := system["Constants"]["Resolution Counters"][parts[1]]
-            scale      := system["Constants"]["Scale Counters"][parts[2]]
+            resolutionAndScaleParts := StrSplit(baseTextWithoutRanges, "@", " `t")
+            displayResolution       := system["Constants"]["Display Resolution Identifiers"][resolutionAndScaleParts[1]]
+            dpiScale                := system["Constants"]["DPI Scale Identifiers"][resolutionAndScaleParts[2]]
 
             fileHash    := GetFileHash(A_LoopFileFullPath, "SHA-256")
             encodedHash := EncodeSha256HexToBase(fileHash, 86)
             base64Data  := GetBase64FromFile(A_LoopFileFullPath)
 
-            extension := ""
-            for rowMap in system["Mappings"]["File Signatures"] {
-                maximumBase64Signature := rowMap["Maximum Base64 Signature"]
-                if SubStr(base64Data, 1, StrLen(maximumBase64Signature)) = maximumBase64Signature {
-                    extension  := rowMap["Extension"]
-                    base64Data := SubStr(base64Data, StrLen(maximumBase64Signature) + 1)
-                    break
-                }
+            if SubStr(base64Data, 1, pngSignatureLength) !== pngBase64Signature {
+                LogOperationFailed(operationTrace, A_LineNumber, 'File "' . A_LoopFileName . '" does not match the PNG signature.')
+            }
+            base64Data := SubStr(base64Data, pngSignatureLength + 1)
+
+            if !hashToDataIdentifier.Has(fileHash) {
+                hashToDataIdentifier[fileHash] := dataIdentifier
+                dataIdentifier := dataIdentifier + 1
+
+                dataEntries.Push(actionName . "|" . actionLetter . "|" . hashToDataIdentifier[fileHash] . "|" . encodedHash . "|" . base64Data)
             }
 
-            if !hashToCounter.Has(fileHash) {
-                hashToCounter[fileHash] := counter
-                counter := counter + 1
-
-                dataEntries.Push(actionName . "|" . actionLetter . "|" . hashToCounter[fileHash] . "|" . encodedHash . "|" . extension . "|" . base64Data)
-            }
-
-            catalogEntries.Push(imageLibraryDataReference . "|" . hashToCounter[fileHash] . "|" . resolution . "|" . scale . "|" . horizontalPercentRange . "|" . verticalPercentRange)
+            catalogEntries.Push(imageLibraryDataReference . "|" . hashToDataIdentifier[fileHash] . "|" . displayResolution . "|" . dpiScale . "|" . horizontalPercentRange . "|" . verticalPercentRange)
         }
     }
 
     WriteTextToFile(headerCatalog . ConvertArrayToLineSeparatedString(catalogEntries), imageLibraryCatalogFilePath, "UTF-8-BOM", "Overwrite")
 
-    if counterModified {
+    if imageLibraryDataFileExists {
         WriteTextToFile(ConvertArrayToLineSeparatedString(dataEntries), imageLibraryDataReferenceFilePath, "UTF-8-BOM", "Append Break")
     } else {
         WriteTextToFile(headerData . ConvertArrayToLineSeparatedString(dataEntries), imageLibraryDataReferenceFilePath, "UTF-8-BOM", "Overwrite")
@@ -168,7 +153,7 @@ CreateImagesFromCatalog(imageLibraryCatalogName) {
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("imageCatalogName As String", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("imageLibraryCatalogName As String", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [imageLibraryCatalogName], "Create Images from Catalog")
     operationTrace := LogOperationStart(operationTrace)
@@ -183,29 +168,24 @@ CreateImagesFromCatalog(imageLibraryCatalogName) {
     catalogDirectory             := unset
     imageLibraryCatalogEntries   := unset
 
-    if !FileExist(projectImageCatalogFilePath) && !FileExist(sharedImageCatalogFilePath) {
+    hasProjectImageCatalog := !!FileExist(projectImageCatalogFilePath)
+    hasSharedImageCatalog  := !!FileExist(sharedImageCatalogFilePath)
+
+    if !hasProjectImageCatalog && !hasSharedImageCatalog {
         LogOperationFailed(operationTrace, A_LineNumber, "Image Library Catalog not found: " . imageLibraryCatalogName)
-    }
-
-    if FileExist(projectImageCatalogFilePath) && FileExist(sharedImageCatalogFilePath) {
+    } else if hasProjectImageCatalog && hasSharedImageCatalog {
         LogOperationFailed(operationTrace, A_LineNumber, "Image Library Catalog with the same name found in both Images and Project: " . imageLibraryCatalogName)
-    }
-
-    if FileExist(projectImageCatalogFilePath) && !FileExist(sharedImageCatalogFilePath) {
-        catalogDirectory           := system["Directories"]["Project"]
-        imageLibraryCatalogHash    := GetFileHash(projectImageCatalogFilePath, "SHA-256")
-        imageLibraryCatalogContent := ReadFileOnHashMatch(projectImageCatalogFilePath, imageLibraryCatalogHash)
-        imageLibraryCatalogEntries := ParseDelimitedRowsToArrayOfMaps(imageLibraryCatalogContent)
-    } else if !FileExist(projectImageCatalogFilePath) && FileExist(sharedImageCatalogFilePath) {
-        catalogDirectory           := system["Directories"]["Images"]
-        imageLibraryCatalogHash    := GetFileHash(sharedImageCatalogFilePath, "SHA-256")
-        imageLibraryCatalogContent := ReadFileOnHashMatch(sharedImageCatalogFilePath, imageLibraryCatalogHash)
-        imageLibraryCatalogEntries := ParseDelimitedRowsToArrayOfMaps(imageLibraryCatalogContent)
+    } else {
+        imageLibraryCatalogFilePath := hasProjectImageCatalog ? projectImageCatalogFilePath : sharedImageCatalogFilePath
+        catalogDirectory            := system["Directories"][hasProjectImageCatalog ? "Project" : "Images"]
+        imageLibraryCatalogHash     := GetFileHash(imageLibraryCatalogFilePath, "SHA-256")
+        imageLibraryCatalogContent  := ReadFileOnHashMatch(imageLibraryCatalogFilePath, imageLibraryCatalogHash)
+        imageLibraryCatalogEntries  := ParseDelimitedRowsToArrayOfMaps(imageLibraryCatalogContent, "|", "Image Library Data Reference|Data Identifier|Display Resolution|DPI Scale|Horizontal Range|Vertical Range")
     }
 
     variants          := system["Constants"]["Image Variant Preset"].Clone()
-    displayResolution := system["Environment"]["Display Resolution Counter"] . ""
-    dpiScale          := system["Environment"]["DPI Scale Counter"] . ""
+    displayResolution := system["Environment"]["Display Resolution Identifier"] . ""
+    dpiScale          := system["Environment"]["DPI Scale Identifier"] . ""
 
     relevantImages      := []
     uniqueDataArguments := []
@@ -231,6 +211,7 @@ CreateImagesFromCatalog(imageLibraryCatalogName) {
         return
     }
 
+    pngBase64Signature           := ExtractRowMapFromArrayOfMapsForKeyValueMatch(system["Mappings"]["File Signatures"], "Extension", "png")["Maximum Base64 Signature"]
     pendingBase64ImageWriteQueue := []
     uniqueDataArguments          := RemoveDuplicatesFromArray(uniqueDataArguments)
 
@@ -257,16 +238,16 @@ CreateImagesFromCatalog(imageLibraryCatalogName) {
 
         libraryDataHash    := GetFileHash(catalogDirectory . "Image Library Data (" . uniqueDataArgument . ").csv", "SHA-256")
         libraryDataContent := ReadFileOnHashMatch(catalogDirectory . "Image Library Data (" . uniqueDataArgument . ").csv", libraryDataHash)
-        libraryDataEntries := ParseDelimitedRowsToArrayOfMaps(libraryDataContent)
+        libraryDataEntries := ParseDelimitedRowsToArrayOfMaps(libraryDataContent, "|", "Name|Variant|Data Identifier|SHA-256|Base64")
 
         for image in relevantImages {
             for libraryData in libraryDataEntries {
-                if image["Counter Reference"] = libraryData["Counter"] && uniqueDataArgument = image["Image Library Data Reference"] {
+                if image["Data Identifier"] = libraryData["Data Identifier"] && uniqueDataArgument = image["Image Library Data Reference"] {
                     if !libraryData.Has("Directory") {
                         libraryData["Directory"] := image["Image Library Data Reference"]
-                        libraryData["Filename"]  := libraryData["Name"] . " (" . variants[libraryData["Variant"]] . ")." . libraryData["Extension"]
+                        libraryData["Filename"]  := libraryData["Name"] . " (" . variants[libraryData["Variant"]] . ").png"
                         libraryData["SHA-256"]   := DecodeBaseToSha256Hex(libraryData["SHA-256"], 86)
-                        libraryData["Base64"]    := ExtractRowMapFromArrayOfMapsForKeyValueMatch(system["Mappings"]["File Signatures"], "Extension", libraryData["Extension"])["Maximum Base64 Signature"] . libraryData["Base64"]
+                        libraryData["Base64"]    := pngBase64Signature . libraryData["Base64"]
                         pendingBase64ImageWriteQueue.Push(libraryData)
 
                         if !imageRegistry.Has(libraryData["Directory"]) {
@@ -293,7 +274,6 @@ CreateImagesFromCatalog(imageLibraryCatalogName) {
                             "Path",                   path,
                             "Name",                   libraryData["Name"],
                             "Variant",                StrLower(libraryData["Variant"]),
-                            "Extension",              libraryData["Extension"],
                             "Horizontal Range",       horizontalRange,
                             "Horizontal Range Start", horizontalRangeStart,
                             "Horizontal Range End",   horizontalRangeEnd,
@@ -374,7 +354,7 @@ ExtractImagesFromCatalogToDirectory(imageLibraryCatalogPath, extractDirectory) {
     imageLibraryCatalogHash    := GetFileHash(imageLibraryCatalogPath, "SHA-256")
     imageLibraryCatalogContent := ReadFileOnHashMatch(imageLibraryCatalogPath, imageLibraryCatalogHash)
     imageLibraryCatalogEntries := ParseDelimitedRowsToArrayOfMaps(imageLibraryCatalogContent)
-    imageLibraryCatalogEntries := ConvertValueForKeyInArrayOfMapsToInteger("Counter Reference", imageLibraryCatalogEntries)
+    imageLibraryCatalogEntries := ConvertValueForKeyInArrayOfMapsToInteger("Data Identifier", imageLibraryCatalogEntries)
     imageLibraryCatalogEntries := ConvertValueForKeyInArrayOfMapsToInteger("DPI Scale", imageLibraryCatalogEntries)
     imageLibraryCatalogEntries := ConvertValueForKeyInArrayOfMapsToInteger("Display Resolution", imageLibraryCatalogEntries)
     imageLibraryCatalogPathComponents := GetPathComponents(imageLibraryCatalogPath)
@@ -388,6 +368,7 @@ ExtractImagesFromCatalogToDirectory(imageLibraryCatalogPath, extractDirectory) {
         }
     }
 
+    pngBase64Signature   := ExtractRowMapFromArrayOfMapsForKeyValueMatch(system["Mappings"]["File Signatures"], "Extension", "png")["Maximum Base64 Signature"]
     uniqueDataReferences := ExtractUniqueValuesForKeyFromArrayOfMaps(imageLibraryCatalogEntries, "Image Library Data Reference")
     for uniqueDataReference in uniqueDataReferences {
         EnsureDirectoryExists(extractDirectory . uniqueDataReference . "\")
@@ -396,7 +377,7 @@ ExtractImagesFromCatalogToDirectory(imageLibraryCatalogPath, extractDirectory) {
         imageLibraryDataHash     := GetFileHash(imageLibraryDataFilePath, "SHA-256")
         imageLibraryDataContent  := ReadFileOnHashMatch(imageLibraryDataFilePath, imageLibraryDataHash)
         imageLibraryDataEntries  := ParseDelimitedRowsToArrayOfMaps(imageLibraryDataContent)
-        imageLibraryDataEntries  := ConvertValueForKeyInArrayOfMapsToInteger("Counter", imageLibraryDataEntries)
+        imageLibraryDataEntries  := ConvertValueForKeyInArrayOfMapsToInteger("Data Identifier", imageLibraryDataEntries)
 
         uniqueImageDataDirectories := []
         for image in imageLibraryCatalogEntries {
@@ -404,7 +385,7 @@ ExtractImagesFromCatalogToDirectory(imageLibraryCatalogPath, extractDirectory) {
                 continue
             }
 
-            imageData      := ExtractRowMapFromArrayOfMapsForKeyValueMatch(imageLibraryDataEntries, "Counter", image["Counter Reference"])
+            imageData      := ExtractRowMapFromArrayOfMapsForKeyValueMatch(imageLibraryDataEntries, "Data Identifier", image["Data Identifier"])
             imageDirectory := extractDirectory . image["Image Library Data Reference"] . "\" . imageData["Name"] . " (" . imageData["Variant"] . ")\"
             uniqueImageDataDirectories.Push(imageDirectory)
         }
@@ -419,10 +400,10 @@ ExtractImagesFromCatalogToDirectory(imageLibraryCatalogPath, extractDirectory) {
                 continue
             }
 
-            imageData      := ExtractRowMapFromArrayOfMapsForKeyValueMatch(imageLibraryDataEntries, "Counter", image["Counter Reference"])
+            imageData      := ExtractRowMapFromArrayOfMapsForKeyValueMatch(imageLibraryDataEntries, "Data Identifier", image["Data Identifier"])
             imageDirectory := extractDirectory . image["Image Library Data Reference"] . "\" . imageData["Name"] . " (" . imageData["Variant"] . ")\"
-            imageFilename  := image["Display Resolution"] . " @ " . image["DPI Scale"] . " (" . image["Horizontal Range"] . ", " . image["Vertical Range"] . ")." . imageData["Extension"]
-            imageBase64    := ExtractRowMapFromArrayOfMapsForKeyValueMatch(system["Mappings"]["File Signatures"], "Extension", imageData["Extension"])["Maximum Base64 Signature"] . imageData["Base64"]
+            imageFilename  := image["Display Resolution"] . " @ " . image["DPI Scale"] . " (" . image["Horizontal Range"] . ", " . image["Vertical Range"] . ").png"
+            imageBase64    := pngBase64Signature . imageData["Base64"]
             WriteBase64IntoFileWithHash(imageBase64, imageDirectory . imageFilename, DecodeBaseToSha256Hex(imageData["SHA-256"], 86))
         }
     }
@@ -482,7 +463,6 @@ GetImageDimensions(imagePath) {
     static gdipGetImageWidthPointer     := 0
     static gdipGetImageHeightPointer    := 0
     static gdipDisposeImagePointer      := 0
-    static gdiplusShutdownPointer       := 0
 
     if !gdiPlusStartupToken {
         if !gdiPlusModuleHandle {
@@ -495,7 +475,6 @@ GetImageDimensions(imagePath) {
             gdipGetImageWidthPointer     := DllCall("Kernel32\GetProcAddress", "Ptr", gdiPlusModuleHandle, "AStr", "GdipGetImageWidth", "Ptr")
             gdipGetImageHeightPointer    := DllCall("Kernel32\GetProcAddress", "Ptr", gdiPlusModuleHandle, "AStr", "GdipGetImageHeight", "Ptr")
             gdipDisposeImagePointer      := DllCall("Kernel32\GetProcAddress", "Ptr", gdiPlusModuleHandle, "AStr", "GdipDisposeImage", "Ptr")
-            gdiplusShutdownPointer       := DllCall("Kernel32\GetProcAddress", "Ptr", gdiPlusModuleHandle, "AStr", "GdiplusShutdown", "Ptr")
         }
 
         gdiPlusStartupInputBuffer := Buffer((A_PtrSize = 8) ? 24 : 16, 0)
@@ -508,8 +487,6 @@ GetImageDimensions(imagePath) {
 
             LogOperationFailed(operationTrace, A_LineNumber, "Failed to initialize Windows GDI+. [GdiPlus\GdiplusStartup, GDI+ Status Code: " . gdiPlusStartupResult . "]")
         }
-
-        OnExit((*) => DllCall(gdiplusShutdownPointer, "UPtr", gdiPlusStartupToken, "UInt"))
     }
 
     gdiPlusImagePointer     := 0
@@ -606,7 +583,7 @@ OverrideDirectoryImageVariant(directoryName, imageName, variant, horizontalRange
     }
 }
 
-SearchForDirectoryImage(directoryName, imageName, timesToAttempt := 60, variant := "") {
+SearchForDirectoryImage(directoryName, imageName, timeoutSeconds := 60, variant := "") {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
     static timestampPointer := timingBuffer.Ptr + 8
@@ -618,15 +595,17 @@ SearchForDirectoryImage(directoryName, imageName, timesToAttempt := 60, variant 
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("directoryName As String, imageName As String, timesToAttempt As Integer [Optional: 60], variant As String [Optional]", methodName, A_LineFile, A_LineNumber + 4, Map(
-            "Medium Delay", Map("Default", 1000, "Floor", 100, "Ceiling", 10000)
+        RegisterMethod("directoryName As String, imageName As String, timeoutSeconds As Integer [Optional: 60], variant As String [Optional]", methodName, A_LineFile, A_LineNumber + 4, Map(
+            "Polling Interval", Map("Default", 250, "Floor", 50, "Ceiling", 5000)
         ))
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryName, imageName, timesToAttempt, variant])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [directoryName, imageName, timeoutSeconds, variant])
 
     settings := methodRegistry[methodName]["Settings"]
 
-    mediumDelay := settings["Medium Delay"]["Value"]
+    pollingIntervalMilliseconds := settings["Polling Interval"]["Value"]
+
+    static maximumVariantCount := 16
 
     if !imageRegistry.Has(directoryName) {
         LogOperationFailed(operationTrace, A_LineNumber, "Directory name for image not found: " . directoryName)
@@ -636,75 +615,144 @@ SearchForDirectoryImage(directoryName, imageName, timesToAttempt := 60, variant 
         LogOperationFailed(operationTrace, A_LineNumber, "Image name not found: " . imageName)
     }
 
-    if timesToAttempt = 0 {
-        timesToAttempt := 1
+    if timeoutSeconds < 0 {
+        timeoutSeconds := 0
     }
 
     variant := StrLower(variant)
-    if variant != "" {
-        variantFound := false
-        for image in imageRegistry[directoryName][imageName] {
-            if variant = image["Variant"] {
-                variantFound := true
-            }
-        }
-
-        if !variantFound {
-            LogOperationFailed(operationTrace, A_LineNumber, "Variant not found: " . variant)
-        }
-    }
-
-    directoryImageVariants := unset
     if variant = "" {
         directoryImageVariants := imageRegistry[directoryName][imageName]
     } else {
         directoryImageVariants := []
-        directoryImageVariantsLookup := imageRegistry[directoryName][imageName]
-        for directoryImageVariantLookup in directoryImageVariantsLookup {
-            if variant = directoryImageVariantLookup["Variant"] {
-                directoryImageVariants.Push(directoryImageVariantLookup)
+        for directoryImageVariant in imageRegistry[directoryName][imageName] {
+            if variant = directoryImageVariant["Variant"] {
+                directoryImageVariants.Push(directoryImageVariant)
             }
         }
+
+        if directoryImageVariants.Length = 0 {
+            LogOperationFailed(operationTrace, A_LineNumber, "Variant not found: " . variant)
+        }
+    }
+
+    if directoryImageVariants.Length > maximumVariantCount {
+        LogOperationFailed(operationTrace, A_LineNumber, "Variant count exceeds maximum of " . maximumVariantCount . ": " . directoryImageVariants.Length)
     }
 
     imageSearchResults := Map(
         "Directory",        directoryName,
         "Name",             imageName,
-        "Times to Attempt", timesToAttempt,
-        "Medium Delay",     mediumDelay,
+        "Timeout Seconds",  timeoutSeconds,
+        "Polling Interval", pollingIntervalMilliseconds,
+        "Passes Attempted", 0,
         "Success",          false
     )
 
-    overlayVisibility := OverLayIsVisible()
-    if overlayVisibility {
-        OverlayChangeVisibility()
-    }
+    loadedImageVariants         := []
+    overlayWasVisible           := false
+    previousPixelCoordinateMode := ""
 
-    horizontalCoordinate := 0
-    verticalCoordinate   := 0
+    try {
+        for directoryImageVariant in directoryImageVariants {
+            loadedImageVariants.Push(Map(
+                "Bitmap Handle",          0,
+                "Search Target",          "",
+                "Path",                   directoryImageVariant["Path"],
+                "Variant",                directoryImageVariant["Variant"],
+                "Width",                  directoryImageVariant["Width"],
+                "Height",                 directoryImageVariant["Height"],
+                "Horizontal Range Start", directoryImageVariant["Horizontal Range Start"],
+                "Vertical Range Start",   directoryImageVariant["Vertical Range Start"],
+                "Horizontal Range End",   directoryImageVariant["Horizontal Range End"],
+                "Vertical Range End",     directoryImageVariant["Vertical Range End"]
+            ))
+        }
 
-    CoordMode("Pixel", "Screen")
-    Loop timesToAttempt {
-        imageSearchResults["Times Attempted"] := A_Index
+        overlayWasVisible := DllCall("IsWindowVisible", "Ptr", overlay["GUI"].Hwnd, "Int") != 0
+        if overlayWasVisible {
+            OverlaySetVisibility("Hide")
+        }
 
-        for image in directoryImageVariants {
-            if ImageSearch(&horizontalCoordinate, &verticalCoordinate, image["Horizontal Range Start"], image["Vertical Range Start"], image["Horizontal Range End"], image["Vertical Range End"], image["Path"]) {
-                horizontalCoordinate := horizontalCoordinate + Floor(image["Width"] / 2)
-                verticalCoordinate   := verticalCoordinate + Floor(image["Height"] / 2)
+        horizontalCoordinate := 0
+        verticalCoordinate   := 0
 
-                imageSearchResults["Variant"]         := image["Variant"]
-                imageSearchResults["Coordinate Pair"] := horizontalCoordinate "x" verticalCoordinate
-                imageSearchResults["Success"]         := true
+        qpcFrequency         := system["Environment"]["QPC Frequency"]
+        timeoutTicks         := timeoutSeconds * qpcFrequency
+        pollingIntervalTicks := (pollingIntervalMilliseconds * qpcFrequency) // 1000
 
-                break 2
+        searchStartCounter := 0
+        DllCall("QueryPerformanceCounter", "Int64*", &searchStartCounter)
+        deadlineCounter := searchStartCounter + timeoutTicks
+
+        passesAttempted := 0
+
+        previousPixelCoordinateMode := CoordMode("Pixel", "Screen")
+        Loop {
+            passStartCounter := 0
+            DllCall("QueryPerformanceCounter", "Int64*", &passStartCounter)
+
+            passesAttempted += 1
+            imageSearchResults["Passes Attempted"] := passesAttempted
+
+            for loadedImageVariant in loadedImageVariants {
+                if !loadedImageVariant["Bitmap Handle"] {
+                    bitmapHandle := LoadPicture(loadedImageVariant["Path"])
+                    if !bitmapHandle {
+                        LogOperationFailed(operationTrace, A_LineNumber, "Failed to load image into memory: " . loadedImageVariant["Path"])
+                    }
+
+                    loadedImageVariant["Bitmap Handle"] := bitmapHandle
+                    loadedImageVariant["Search Target"] := "HBITMAP:*" . bitmapHandle
+                }
+
+                if ImageSearch(&horizontalCoordinate, &verticalCoordinate, loadedImageVariant["Horizontal Range Start"], loadedImageVariant["Vertical Range Start"], loadedImageVariant["Horizontal Range End"], loadedImageVariant["Vertical Range End"], loadedImageVariant["Search Target"]) {
+                    horizontalCoordinate := horizontalCoordinate + (loadedImageVariant["Width"] // 2)
+                    verticalCoordinate   := verticalCoordinate + (loadedImageVariant["Height"] // 2)
+
+                    imageSearchResults["Variant"]         := loadedImageVariant["Variant"]
+                    imageSearchResults["Coordinate Pair"] := horizontalCoordinate . "x" . verticalCoordinate
+                    imageSearchResults["Success"]         := true
+
+                    break 2
+                }
+            }
+
+            currentCounter := 0
+            DllCall("QueryPerformanceCounter", "Int64*", &currentCounter)
+            if currentCounter >= deadlineCounter {
+                break
+            }
+
+            remainingPassTicks     := (passStartCounter + pollingIntervalTicks) - currentCounter
+            remainingDeadlineTicks := deadlineCounter - currentCounter
+
+            if remainingPassTicks > 0 {
+                if remainingPassTicks < remainingDeadlineTicks {
+                    remainingSleepTicks := remainingPassTicks
+                } else {
+                    remainingSleepTicks := remainingDeadlineTicks
+                }
+
+                sleepMilliseconds := (remainingSleepTicks * 1000) // qpcFrequency
+                if sleepMilliseconds > 0 {
+                    Sleep(sleepMilliseconds)
+                }
+            }
+        }
+    } finally {
+        if previousPixelCoordinateMode != "" {
+            CoordMode("Pixel", previousPixelCoordinateMode)
+        }
+
+        for loadedImageVariant in loadedImageVariants {
+            if loadedImageVariant["Bitmap Handle"] {
+                DllCall("DeleteObject", "Ptr", loadedImageVariant["Bitmap Handle"], "Int")
             }
         }
 
-        Sleep(mediumDelay)
-    }
-
-    if overlayVisibility {
-        OverlayChangeVisibility()
+        if overlayWasVisible {
+            OverlaySetVisibility("Show")
+        }
     }
 
     return imageSearchResults
