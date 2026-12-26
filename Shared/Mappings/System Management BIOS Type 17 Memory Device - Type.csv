@@ -37,3 +37,4 @@
 35|0x23|23h|LPDDR5
 36|0x24|24h|HBM3 (High Bandwidth Memory Gen 3)
 37|0x25|25h|MRDIMM
+38|0x26|26h|LPDDR6
