@@ -16,7 +16,7 @@ Sub ApplyFormulaToCellOnWorksheet(ByVal formulaToApply As String, ByVal useLocal
     End If
 
     Dim validation As String
-    Call ValidateNumeric(Array(cellRowNumber), "Long", Array(CLng(1)), Array(CLng(1048576)), "cellRowNumber", validation)
+    Call ValidateNumeric(Array(cellRowNumber), "Long", Array(CLng(1)), Array(maximumNumberOfRowsInWorksheet), "cellRowNumber", validation)
     Call ValidateWorksheet(worksheetName, "worksheetName", validation)
 
     Call LogStart(methodName, qpcReading, operationTrace, """" & formulaToApply & """" & ", " & IIf(useLocalFormula, "TRUE", "FALSE") & ", " & """" & cellColumnLetter & """" & ", " & cellRowNumber & ", " & """" & worksheetName & """", validation)
@@ -763,21 +763,21 @@ Sub SplitDelimitedTextOnWorksheet(ByVal columnDelimiter As String, ByVal workshe
 
     Set worksheet = mainWorkbook.Worksheets(worksheetName)
 
-    If worksheet.Range("A1").value = "" Then
+    If worksheet.Range("A1").Value = "" Then
         Call LogFailed(operationTrace, "No text to split found.")
     End If
 
     lastUsedRowNumber = LastUsedRowNumberOnWorksheet(worksheetName)
 
     Set sourceRange = worksheet.Range(worksheet.Cells(1, 1), worksheet.Cells(lastUsedRowNumber, 1))
-    sourceValues = sourceRange.value
+    sourceValues = sourceRange.Value
 
     textQualifier = """"
     doubleTextQualifier = """"""
 
     If IsArray(sourceValues) = False Then
         ReDim sourceValues(1 To 1, 1 To 1)
-        sourceValues(1, 1) = sourceRange.value
+        sourceValues(1, 1) = sourceRange.Value
     End If
 
     rowCount = UBound(sourceValues, 1)
@@ -941,7 +941,7 @@ Sub SplitDelimitedTextOnWorksheet(ByVal columnDelimiter As String, ByVal workshe
     sourceRange.Clear
     Set destinationRange = worksheet.Range(worksheet.Cells(1, 1), worksheet.Cells(rowCount, maximumColumnCount))
     destinationRange.NumberFormat = "@"
-    destinationRange.value = parsedValues
+    destinationRange.Value = parsedValues
     On Error GoTo 0
 
     Dim lastUsedColumnLetter As String
@@ -952,9 +952,9 @@ Sub SplitDelimitedTextOnWorksheet(ByVal columnDelimiter As String, ByVal workshe
     lastUsedColumnLetter = LastUsedColumnLetterOnWorksheet(worksheetName)
     lastUsedColumnNumber = ConvertColumnLetterToColumnNumber(lastUsedColumnLetter)
     Set logArgumentsCell = logWorksheet.Cells(operationTrace.operationSequenceNumber, 2)
-    logArgumentsCellValue = logArgumentsCell.value
+    logArgumentsCellValue = logArgumentsCell.Value
 
-    logArgumentsCell.value = Left$(logArgumentsCellValue, Len(logArgumentsCellValue) - 1) & lastUsedColumnNumber
+    logArgumentsCell.Value = Left$(logArgumentsCellValue, Len(logArgumentsCellValue) - 1) & lastUsedColumnNumber
 
     Call LogCompleted(operationTrace)
     Exit Sub
@@ -963,40 +963,6 @@ SplitDelimitedTextOnWorksheetError:
 End Sub
 
 ' Functions: Alteration '
-
-Function GetPathFromFiles(ByRef files As Variant, ByVal filesVariableName As String) As String
-    Const methodName As String = "GetPathFromFiles"
-    Dim isRegistered As Boolean
-
-    If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
-    If isRegistered = False Then
-        Call RegisterMethod("Withheld ByRef files As Variant, ByVal filesVariableName As String", methodName, "Alteration")
-    End If
-
-    Dim validation As String
-    Call ValidateRequiredText(filesVariableName, "filesVariableName", validation, 1, 255)
-
-    If validation <> "" Then Call LogOnFailure(methodName, validation, """" & filesVariableName & """")
-    If IsArray(files) = False Then Call LogOnFailure(methodName, "Expected an array of file paths but received a non-array value.", """" & filesVariableName & """")
-
-    Dim lowerBound As Long
-    Dim upperBound As Long
-    Dim elementCount As Long
-
-    lowerBound = LBound(files)
-    upperBound = UBound(files)
-    elementCount = upperBound - lowerBound + 1
-
-    If upperBound < lowerBound Then Call LogOnFailure(methodName, "The files array contains zero file paths when one is expected.", """" & filesVariableName & """")
-
-    If elementCount = 0 Or (elementCount = 1 And Len(CStr(files(lowerBound))) = 0) Then
-        Call LogOnFailure(methodName, "The files array contains zero file paths when one is expected.", """" & filesVariableName & """")
-    ElseIf elementCount >= 2 Then
-        Call LogOnFailure(methodName, "The files array contains " & elementCount & " file paths when one is expected.", """" & filesVariableName & """")
-    End If
-
-    GetPathFromFiles = CStr(files(lowerBound))
-End Function
 
 ' ************ '
 ' Conjuration  '
@@ -1076,6 +1042,7 @@ Sub AddColumnOnWorksheet(ByVal columnName As String, ByVal columnWidth As Double
 
     Dim validation As String
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation, True)
+    Call ValidateNumeric(Array(columnWidth), "Double", Array(CDbl(0)), Array(CDbl(255)), "columnWidth", validation)
 
     Call LogStart(methodName, qpcReading, operationTrace, """" & columnName & """" & ", " & columnWidth & ", " & """" & worksheetName & """", validation)
 
@@ -1090,7 +1057,7 @@ Sub AddColumnOnWorksheet(ByVal columnName As String, ByVal columnWidth As Double
         columnNumber = ConvertColumnLetterToColumnNumber(columnLetter)
         columnNumber = columnNumber + 1
 
-        If columnNumber = 16385 Then
+        If columnNumber > maximumNumberOfColumnsInWorksheet Then
             Call LogFailed(operationTrace, "The worksheet already has the maximum of 16,384 columns. Another column can't be added.")
         End If
 
@@ -1237,20 +1204,17 @@ Sub ImportTextFileOntoNewWorksheet(ByVal filePath As String, ByVal worksheetName
 
     Call LogStart(methodName, qpcReading, operationTrace, """" & filePath & """" & " ," & """" & worksheetName & """" & ", " & """" & characterEncoding & """" & ", 0", validation)
 
-    Dim worksheet As Worksheet
     Dim fileStream As Object
     Dim fileText As String
     Dim normalizedText As String
     Dim lineParts As Variant
     Dim lineCount As Long
+    Dim worksheet As Worksheet
     Dim lineValues As Variant
     Dim lineIndex As Long
     Dim destinationRange As Range
 
     On Error GoTo ImportTextFileOntoNewWorksheetError
-    Set worksheet = mainWorkbook.Worksheets.Add(Before:=mainWorkbook.Worksheets(1))
-    worksheet.Name = worksheetName
-
     Set fileStream = CreateObject("ADODB.Stream")
     fileStream.Type = 2
     fileStream.Charset = characterEncoding
@@ -1275,6 +1239,13 @@ Sub ImportTextFileOntoNewWorksheet(ByVal filePath As String, ByVal worksheetName
     normalizedText = Replace(normalizedText, vbCr, vbLf)
     lineParts = Split(normalizedText, vbLf)
     lineCount = UBound(lineParts) - LBound(lineParts) + 1
+
+    If lineCount > maximumNumberOfRowsInWorksheet Then
+        Call LogFailed(operationTrace, "File exceeds maximum worksheet row limit (" & lineCount & " rows).")
+    End If
+
+    Set worksheet = mainWorkbook.Worksheets.Add(Before:=mainWorkbook.Worksheets(1))
+    worksheet.Name = worksheetName
 
     ReDim lineValues(1 To lineCount, 1 To 1)
     For lineIndex = 1 To lineCount
@@ -1405,9 +1376,9 @@ ImportWorksheetFromWorkbookError:
     Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
-Sub InsertValueOnNextEmptyRowInColumnOnWorksheet(ByVal value As String, ByVal columnName As String, ByVal worksheetName As String) ' Repeat Support: worksheetName. '
+Sub InsertRowOnWorksheet(ByVal rowValues As String, ByVal worksheetName As String) ' Repeat Support: worksheetName. '
     Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
-    Const methodName As String = "InsertValueOnNextEmptyRowInColumnOnWorksheet"
+    Const methodName As String = "InsertRowOnWorksheet"
     Dim isRegistered As Boolean
     Dim operationTrace As OperationTrace
 
@@ -1422,17 +1393,17 @@ Sub InsertValueOnNextEmptyRowInColumnOnWorksheet(ByVal value As String, ByVal co
     If worksheetNamesHasMultipleValues = True Then
         If methodRegistry.Exists("Repeat" & methodName) = True Then If methodRegistry("Repeat" & methodName).Exists("Registered") = True Then isRegistered = True
         If isRegistered = False Then
-            Call RegisterMethod("ByVal value As String, ByVal columnName As String, ByVal worksheetNames As String", "Repeat" & methodName, "Repetition")
+            Call RegisterMethod("ByVal rowValues As String, ByVal worksheetNames As String", "Repeat" & methodName, "Repetition")
         End If
 
-        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & value & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """")
+        Call LogStart("Repeat" & methodName, qpcReading, operationTrace, """" & rowValues & """" & ", " & """" & worksheetName & """")
 
         Dim worksheetNameIndex As Long
 
         For worksheetNameIndex = LBound(worksheetNames) To UBound(worksheetNames)
             worksheetName = worksheetNames(worksheetNameIndex)
 
-            Call InsertValueOnNextEmptyRowInColumnOnWorksheet(value, columnName, worksheetName)
+            Call InsertRowOnWorksheet(rowValues, worksheetName)
         Next worksheetNameIndex
 
         Call LogCompleted(operationTrace)
@@ -1441,7 +1412,7 @@ Sub InsertValueOnNextEmptyRowInColumnOnWorksheet(ByVal value As String, ByVal co
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
-        Call RegisterMethod("ByVal value As String, ByVal columnName As String, ByVal worksheetName As String", methodName, "Conjuration")
+        Call RegisterMethod("ByVal rowValues As String, ByVal worksheetName As String", methodName, "Conjuration")
     End If
 
     If Len(worksheetName) >= 3 And InStr(worksheetName, "|") And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
@@ -1449,25 +1420,95 @@ Sub InsertValueOnNextEmptyRowInColumnOnWorksheet(ByVal value As String, ByVal co
     End If
 
     Dim validation As String
-    Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
+    Call ValidateRequiredText(rowValues, "rowValues", validation, 1)
+    Call ValidateWorksheet(worksheetName, "worksheetName", validation)
 
-    Call LogStart(methodName, qpcReading, operationTrace, """" & value & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & rowValues & """" & ", " & """" & worksheetName & """", validation)
 
     Dim worksheet As Worksheet
-    Dim columnLetter As String
-    Dim lastEmptyRow As String
+    Dim lastUsedColumnLetter As String
+    Dim columnCount As Long
+    Dim parsedValues As Variant
+    Dim valueCount As Long
+    Dim valueIndex As Long
+    Dim currentValue As String
+    Dim innerText As String
+    Dim hasNonEmptyValue As Boolean
+    Dim rowOutputValues() As Variant
+    Dim columnIndex As Long
+    Dim columnLastRowNumber As Long
+    Dim highestUsedRowNumber As Long
+    Dim nextEmptyRowNumber As Long
+    Dim destinationRange As Range
 
     Set worksheet = mainWorkbook.Worksheets(worksheetName)
-    columnLetter = FindColumnLetterOnWorksheet(columnName, worksheetName)
-    lastEmptyRow = LastUsedRowNumberOnWorksheet(worksheetName) + 1
 
-    If lastEmptyRow = 1048577 Then
-        Call LogFailed(operationTrace, "The column on the worksheet already has the maximum of 1,048,576 rows. Another row can't be inserted.")
+    If worksheet.Range("A1").value = "" Then
+        Call LogFailed(operationTrace, "First column doesn't have a header.")
     End If
 
-    worksheet.Range(columnLetter & lastEmptyRow).Value = value
+    lastUsedColumnLetter = LastUsedColumnLetterOnWorksheet(worksheetName)
+    columnCount = ConvertColumnLetterToColumnNumber(lastUsedColumnLetter)
+
+    parsedValues = ParseMethodArgumentsIntoValues(rowValues)
+    valueCount = UBound(parsedValues) - LBound(parsedValues) + 1
+
+    If valueCount > columnCount Then
+        Call LogFailed(operationTrace, "Row contains " & CStr(valueCount) & " values, which exceeds the " & CStr(columnCount) & " columns on the worksheet.")
+    End If
+
+    ReDim rowOutputValues(1 To 1, 1 To valueCount)
+
+    For valueIndex = 1 To valueCount
+        currentValue = CStr(parsedValues(LBound(parsedValues) + valueIndex - 1))
+
+        If Len(currentValue) >= 3 And Left$(currentValue, 1) = """" And Right$(currentValue, 1) = """" Then
+            innerText = Mid$(currentValue, 2, Len(currentValue) - 2)
+            If InStr(1, innerText, delimiter, vbBinaryCompare) > 0 Then
+                currentValue = Replace(innerText, """""", """", 1, -1, vbBinaryCompare)
+            End If
+        End If
+
+        If Len(currentValue) > 0 Then
+            hasNonEmptyValue = True
+            rowOutputValues(1, valueIndex) = currentValue
+        Else
+            rowOutputValues(1, valueIndex) = Empty
+        End If
+    Next valueIndex
+
+    If hasNonEmptyValue = False Then
+        Call LogFailed(operationTrace, "Row values contain no data to insert.")
+    End If
+
+    highestUsedRowNumber = 1
+    For columnIndex = 1 To columnCount
+        If IsEmpty(worksheet.Cells(maximumNumberOfRowsInWorksheet, columnIndex).value) = False Then
+            columnLastRowNumber = maximumNumberOfRowsInWorksheet
+        Else
+            columnLastRowNumber = worksheet.Cells(maximumNumberOfRowsInWorksheet, columnIndex).End(xlUp).Row
+        End If
+
+        If columnLastRowNumber > highestUsedRowNumber Then
+            highestUsedRowNumber = columnLastRowNumber
+        End If
+    Next columnIndex
+
+    nextEmptyRowNumber = highestUsedRowNumber + 1
+
+    If nextEmptyRowNumber > maximumNumberOfRowsInWorksheet Then
+        Call LogFailed(operationTrace, "The worksheet already has the maximum of 1,048,576 rows. Another row can't be inserted.")
+    End If
+
+    On Error GoTo InsertRowOnWorksheetError
+    Set destinationRange = worksheet.Range(worksheet.Cells(nextEmptyRowNumber, 1), worksheet.Cells(nextEmptyRowNumber, valueCount))
+    destinationRange.value = rowOutputValues
+    On Error GoTo 0
 
     Call LogCompleted(operationTrace)
+    Exit Sub
+InsertRowOnWorksheetError:
+    Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
 Sub OpenWorkbook(ByVal filePath As String, ByRef workbook As Workbook, ByVal workbookVariableName As String)
@@ -1687,17 +1728,18 @@ Sub GetFilesFromDirectory(ByVal directoryPath As String, ByVal filterValue As St
     Const defaultFilePattern As String = "*.*"
     Const initialArrayCapacity As Long = 16
 
-    Dim currentFileName As String
+    Dim currentFilename As String
     Dim fileListArray() As String
     Dim fileCount As Long
     Dim fileListCapacity As Long
 
-    currentFileName = Dir$(directoryPath & defaultFilePattern)
     If Len(filterValue) <> 0 Then
-        currentFileName = Dir$(directoryPath & filterValue)
+        currentFilename = Dir$(directoryPath & filterValue)
+    Else
+        currentFilename = Dir$(directoryPath & defaultFilePattern)
     End If
 
-    Do While Len(currentFileName) > 0
+    Do While Len(currentFilename) > 0
         If fileCount = fileListCapacity Then
             If fileListCapacity = 0 Then
                 fileListCapacity = initialArrayCapacity
@@ -1708,10 +1750,10 @@ Sub GetFilesFromDirectory(ByVal directoryPath As String, ByVal filterValue As St
             ReDim Preserve fileListArray(0 To fileListCapacity - 1)
         End If
 
-        fileListArray(fileCount) = directoryPath & currentFileName
+        fileListArray(fileCount) = directoryPath & currentFilename
         fileCount = fileCount + 1
 
-        currentFileName = Dir$()
+        currentFilename = Dir$()
     Loop
 
     If fileCount = 0 Then
@@ -1720,6 +1762,47 @@ Sub GetFilesFromDirectory(ByVal directoryPath As String, ByVal filterValue As St
         ReDim Preserve fileListArray(0 To fileCount - 1)
         files = fileListArray
     End If
+End Sub
+
+Sub GetSingleFileFromDirectory(ByVal directoryPath As String, ByVal filterValue As String, ByRef filePath As String, ByVal filePathVariableName As String)
+    Const methodName As String = "GetSingleFileFromDirectory"
+    Dim isRegistered As Boolean
+
+    If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
+    If isRegistered = False Then
+        Call RegisterMethod("ByVal directoryPath As String, ByVal filterValue As String, Withheld ByRef filePath As String, ByVal filePathVariableName As String", methodName, "Conjuration")
+    End If
+
+    Dim validation As String
+    Call ValidateDirectory(directoryPath, "directoryPath", validation)
+    Call ValidateRequiredText(filePathVariableName, "filePathVariableName", validation, 1, 255)
+
+    If validation <> "" Then Call LogOnFailure(methodName, validation, """" & directoryPath & """" & ", " & """" & filterValue & """" & ", " & """" & filePathVariableName & """")
+
+    Const defaultFilePattern As String = "*.*"
+
+    Dim currentFilename As String
+    Dim firstFilename As String
+    Dim fileCount As Long
+
+    If Len(filterValue) <> 0 Then
+        currentFilename = Dir$(directoryPath & filterValue)
+    Else
+        currentFilename = Dir$(directoryPath & defaultFilePattern)
+    End If
+
+    Do While Len(currentFilename) > 0
+        If fileCount = 0 Then firstFilename = currentFilename
+        fileCount = fileCount + 1
+        currentFilename = Dir$()
+    Loop
+
+    If fileCount <> 1 Then
+        filePath = vbNullString
+        Call LogOnFailure(methodName, fileCount & " files found when one was expected.", """" & directoryPath & """" & ", " & """" & filterValue & """" & ", " & """" & filePathVariableName & """")
+    End If
+
+    filePath = directoryPath & firstFilename
 End Sub
 
 ' ************ '
@@ -2042,7 +2125,6 @@ Function ConvertColumnLetterToColumnNumber(ByVal columnLetterToConvert As String
         Call RegisterMethod("ByVal columnLetterToConvert As String", methodName, "Elementals")
     End If
 
-    Const MAXIMUM_EXCEL_COLUMN_NUMBER As Long = 16384
     Const ASCII_CODE_BEFORE_UPPERCASE_A As Long = 64
 
     Dim normalizedColumnLetter As String
@@ -2064,7 +2146,7 @@ Function ConvertColumnLetterToColumnNumber(ByVal columnLetterToConvert As String
 
         columnNumber = columnNumber * 26 + characterValue
 
-        If columnNumber > MAXIMUM_EXCEL_COLUMN_NUMBER Then Call LogOnFailure(methodName, "Column letter " & Chr$(34) & columnLetterToConvert & Chr$(34) & " exceeds Excel's maximum supported column.", """" & columnLetterToConvert & """")
+        If columnNumber > maximumNumberOfColumnsInWorksheet Then Call LogOnFailure(methodName, "Column letter " & Chr$(34) & columnLetterToConvert & Chr$(34) & " exceeds Excel's maximum supported column.", """" & columnLetterToConvert & """")
     Next characterIndex
 
     ConvertColumnLetterToColumnNumber = columnNumber
@@ -2079,7 +2161,6 @@ Function ConvertColumnNumberToColumnLetter(ByVal columnNumberToConvert As Long) 
         Call RegisterMethod("ByVal columnNumberToConvert As Long", methodName, "Elementals")
     End If
 
-    Const MAXIMUM_EXCEL_COLUMN_NUMBER As Long = 16384
     Const ASCII_CODE_FOR_UPPERCASE_A As Long = 65
 
     Dim remainingColumnNumber As Long
@@ -2090,7 +2171,7 @@ Function ConvertColumnNumberToColumnLetter(ByVal columnNumberToConvert As Long) 
 
     If columnNumberToConvert < 1 Then
         Call LogOnFailure(methodName, "Column number " & CStr(columnNumberToConvert) & " is below Excel's minimum supported column.", CStr(columnNumberToConvert))
-    ElseIf columnNumberToConvert > MAXIMUM_EXCEL_COLUMN_NUMBER Then
+    ElseIf columnNumberToConvert > maximumNumberOfColumnsInWorksheet Then
         Call LogOnFailure(methodName, "Column number " & CStr(columnNumberToConvert) & " exceeds Excel's maximum supported column limit of 16,384 columns.", CStr(columnNumberToConvert))
     End If
 
@@ -2119,6 +2200,11 @@ Function ConvertDurationToMicroseconds(ByVal durationText As String) As LongLong
 
     Dim timeParts() As String
     Dim secondParts() As String
+    Dim partsToValidate As Variant
+    Dim partIndex As Long
+    Dim partText As String
+    Dim characterIndex As Long
+    Dim characterCode As Long
     Dim hours As LongLong
     Dim minutes As LongLong
     Dim seconds As LongLong
@@ -2130,24 +2216,84 @@ Function ConvertDurationToMicroseconds(ByVal durationText As String) As LongLong
     End If
 
     If InStr(1, durationText, ":", vbBinaryCompare) = 0 Then
+        For characterIndex = 1 To Len(durationText)
+            characterCode = AscW(Mid$(durationText, characterIndex, 1))
+            If characterCode < 48 Or characterCode > 57 Then
+                Call LogOnFailure(methodName, "Duration """ & durationText & """ is not a valid microsecond value or HH:MM:SS(.ffffff) duration.", """" & durationText & """")
+            End If
+        Next characterIndex
+
+        On Error GoTo ConvertDurationToMicrosecondsError
         ConvertDurationToMicroseconds = CLngLng(durationText)
+        On Error GoTo 0
+
         Exit Function
     End If
 
     timeParts = Split(durationText, ":")
-    secondParts = Split(timeParts(2), ".")
+    If UBound(timeParts) <> 2 Then
+        Call LogOnFailure(methodName, "Duration """ & durationText & """ must be in HH:MM:SS or HH:MM:SS.ffffff format.", """" & durationText & """")
+    End If
 
+    If Len(timeParts(2)) = 0 Then
+        Call LogOnFailure(methodName, "Duration """ & durationText & """ contains an empty time component.", """" & durationText & """")
+    End If
+
+    secondParts = Split(timeParts(2), ".")
+    If UBound(secondParts) > 1 Then
+        Call LogOnFailure(methodName, "Duration """ & durationText & """ contains multiple decimal points in the seconds component.", """" & durationText & """")
+    End If
+
+    If UBound(secondParts) = 1 Then
+        If Len(secondParts(1)) = 0 Or Len(secondParts(1)) > 6 Then
+            Call LogOnFailure(methodName, "Duration """ & durationText & """ must have between 1 and 6 fractional digits.", """" & durationText & """")
+        End If
+        partsToValidate = Array(timeParts(0), timeParts(1), secondParts(0), secondParts(1))
+    Else
+        partsToValidate = Array(timeParts(0), timeParts(1), secondParts(0))
+    End If
+
+    For partIndex = LBound(partsToValidate) To UBound(partsToValidate)
+        partText = CStr(partsToValidate(partIndex))
+        If Len(partText) = 0 Then
+            Call LogOnFailure(methodName, "Duration """ & durationText & """ contains an empty time component.", """" & durationText & """")
+        End If
+
+        For characterIndex = 1 To Len(partText)
+            characterCode = AscW(Mid$(partText, characterIndex, 1))
+            If characterCode < 48 Or characterCode > 57 Then
+                Call LogOnFailure(methodName, "Duration """ & durationText & """ contains a non-numeric character.", """" & durationText & """")
+            End If
+        Next characterIndex
+    Next partIndex
+
+    On Error GoTo ConvertDurationToMicrosecondsError
     hours = CLngLng(timeParts(0))
     minutes = CLngLng(timeParts(1))
     seconds = CLngLng(secondParts(0))
+    On Error GoTo 0
 
-    If UBound(secondParts) >= 1 Then
+    If minutes > 59^ Then
+        Call LogOnFailure(methodName, "Duration """ & durationText & """ has minutes outside the valid 0-59 range.", """" & durationText & """")
+    End If
+
+    If seconds > 59^ Then
+        Call LogOnFailure(methodName, "Duration """ & durationText & """ has seconds outside the valid 0-59 range.", """" & durationText & """")
+    End If
+
+    If UBound(secondParts) = 1 Then
         microseconds = CLngLng(Left$(secondParts(1) & "000000", 6))
     Else
         microseconds = 0^
     End If
 
+    On Error GoTo ConvertDurationToMicrosecondsError
     ConvertDurationToMicroseconds = (hours * microsecondsPerHour) + (minutes * microsecondsPerMinute) + (seconds * microsecondsPerSecond) + microseconds
+    On Error GoTo 0
+
+    Exit Function
+ConvertDurationToMicrosecondsError:
+    Call LogOnFailure(methodName, "Duration """ & durationText & """ could not be converted. Error " & Err.Number & ": " & Err.Description & ".", """" & durationText & """")
 End Function
 
 Function ConvertMicrosecondsToDuration(ByVal totalMicroseconds As LongLong) As String
@@ -2158,6 +2304,11 @@ Function ConvertMicrosecondsToDuration(ByVal totalMicroseconds As LongLong) As S
     If isRegistered = False Then
         Call RegisterMethod("ByVal totalMicroseconds As LongLong", methodName, "Elementals")
     End If
+
+    Dim validation As String
+    Call ValidateNumeric(Array(totalMicroseconds), "LongLong", Array(CLngLng(0)), Array(CLngLng("9223372036854775807")), "totalMicroseconds", validation)
+
+    If validation <> "" Then Call LogOnFailure(methodName, validation, totalMicroseconds)
 
     Const microsecondsPerHour As LongLong = 3600000000^
     Const microsecondsPerMinute As LongLong = 60000000^
@@ -2171,7 +2322,6 @@ Function ConvertMicrosecondsToDuration(ByVal totalMicroseconds As LongLong) As S
     Dim hoursText As String
 
     remainingMicroseconds = totalMicroseconds
-    If remainingMicroseconds < 0^ Then remainingMicroseconds = 0^
 
     hours = remainingMicroseconds \ microsecondsPerHour
     remainingMicroseconds = remainingMicroseconds - (hours * microsecondsPerHour)
@@ -2274,10 +2424,10 @@ Function LastUsedColumnLetterOnWorksheet(ByVal worksheetName As String) As Strin
 
     Set worksheet = mainWorkbook.Worksheets(worksheetName)
 
-    If IsEmpty(worksheet.Cells(1, worksheet.Columns.Count).Value) = False Then
-        lastUsedColumnNumber = worksheet.Columns.Count
+    If IsEmpty(worksheet.Cells(1, maximumNumberOfColumnsInWorksheet).Value) = False Then
+        lastUsedColumnNumber = maximumNumberOfColumnsInWorksheet
     Else
-        lastUsedColumnNumber = worksheet.Cells(1, worksheet.Columns.Count).End(xlToLeft).Column
+        lastUsedColumnNumber = worksheet.Cells(1, maximumNumberOfColumnsInWorksheet).End(xlToLeft).Column
     End If
 
     workingColumnNumber = lastUsedColumnNumber
@@ -2309,10 +2459,10 @@ Function LastUsedRowNumberOnWorksheet(ByVal worksheetName As String) As Long
 
     Set worksheet = mainWorkbook.Worksheets(worksheetName)
 
-    If IsEmpty(worksheet.Cells(worksheet.Rows.Count, 1).Value) = False Then
-        lastUsedRowNumber = worksheet.Cells(worksheet.Rows.Count, 1).Row
+    If IsEmpty(worksheet.Cells(maximumNumberOfRowsInWorksheet, 1).Value) = False Then
+        lastUsedRowNumber = maximumNumberOfRowsInWorksheet
     Else
-        lastUsedRowNumber = worksheet.Cells(worksheet.Rows.Count, 1).End(xlUp).Row
+        lastUsedRowNumber = worksheet.Cells(maximumNumberOfRowsInWorksheet, 1).End(xlUp).Row
     End If
 
     LastUsedRowNumberOnWorksheet = lastUsedRowNumber
@@ -2564,8 +2714,8 @@ Sub ApplyCellStyleToColumnOnWorksheet(ByVal cellStyle As String, ByVal columnNam
         .Value = .Value
     End With
 
-    If lastUsedRowNumber <> worksheet.Rows.Count Then
-        With worksheet.Range(columnLetter & (lastUsedRowNumber + 1) & ":" & columnLetter & worksheet.Rows.Count)
+    If lastUsedRowNumber <> maximumNumberOfRowsInWorksheet Then
+        With worksheet.Range(columnLetter & (lastUsedRowNumber + 1) & ":" & columnLetter & maximumNumberOfRowsInWorksheet)
             .Style = cellStyle
         End With
     End If
@@ -3017,6 +3167,8 @@ Sub SetFrozenPanesOnWorksheet(ByVal frozenRowCount As Long, ByVal frozenColumnCo
     End If
 
     Dim validation As String
+    Call ValidateNumeric(Array(frozenRowCount), "Long", Array(CLng(0)), Array(maximumNumberOfRowsInWorksheet - 1), "frozenRowCount", validation)
+    Call ValidateNumeric(Array(frozenColumnCount), "Long", Array(CLng(0)), Array(maximumNumberOfColumnsInWorksheet - 1), "frozenColumnCount", validation)
     Call ValidateWorksheet(worksheetName, "worksheetName", validation)
 
     Call LogStart(methodName, qpcReading, operationTrace, frozenRowCount & ", " & frozenColumnCount & ", " & """" & worksheetName & """", validation)
@@ -3255,7 +3407,7 @@ Sub CreateRunStatusWorksheet()
         .Range("A13").Resize(16).Value = Application.Transpose(Array( _
             "Run Identifier: " & environment("Run Identifier"), "Computer Name: " & environment("Computer Name"), "Username: " & environment("Username"), "Display Resolution: " & environment("Display Resolution"), _
             "DPI Scale: " & environment("DPI Scale"), "Operating System: " & environment("Operating System"), "Excel Version: " & environment("Excel Version"), "User Interface Language Code Identifier: " & environment("User Interface Language Code Identifier"), _
-            "Time Zone Key Name: " & environment("Time Zone Key Name"), "Time Zone UTC Offset: " & environment("Time Zone UTC Offset"), "QPC Frequency: " & environment("QPC Frequency"), "Telemetry Sequence Number: " & telemetry("Telemetry Sequence Number"), _
+            "Time Zone Key Name: " & environment("Time Zone Key Name"), "Time Zone UTC Offset: " & environment("Time Zone UTC Offset"), "QPC Frequency: " & qpcFrequency, "Telemetry Sequence Number: " & telemetry("Telemetry Sequence Number"), _
             "Telemetry QPC: " & telemetry("QPC Midpoint Timestamp"), "Telemetry UTC Timestamp: " & telemetry("UTC Timestamp Precise"), "Base QPC: " & baseQpc, "Base UTC Timestamp: " & baseUtcTimestamp))
 
         .Range("B1").Resize(28).Value = Application.Transpose(Array( _
@@ -3735,7 +3887,7 @@ If logEngineIsActive = True Then Exit Sub
 
     Call LogCompleted(operationTrace)
 
-    Call SetAboutNamedRange(CStr(logWorksheet.Cells(operationTrace.operationSequenceNumber, 5).value), "Total Duration")
+    Call SetAboutNamedRange(CStr(logWorksheet.Cells(operationTrace.operationSequenceNumber, 5).Value), "Total Duration")
 
     With logWorksheet
         .Rows(operationTrace.operationSequenceNumber).RowHeight = 33
@@ -3903,7 +4055,7 @@ Private Sub LogStart(ByVal methodName As String, ByVal qpcReading As LongLong, B
 
     elapsedMicroseconds = (operationTrace.qpcDelta * 1000000^) \ qpcFrequency
 
-    logWorksheet.Cells(operationTrace.operationSequenceNumber, 1).Resize(1, 6).value = Array(operationTrace.methodName, operationTrace.arguments, depth, elapsedMicroseconds, "", statusName)
+    logWorksheet.Cells(operationTrace.operationSequenceNumber, 1).Resize(1, 6).Value = Array(operationTrace.methodName, operationTrace.arguments, depth, elapsedMicroseconds, "", statusName)
     depth = depth + 1
 
     If errorMessage <> "" Then
@@ -4267,7 +4419,7 @@ Sub DeleteRowsBasedOnFormulaOnWorksheet(ByVal formulaToApply As String, ByVal us
         Call ApplyFormulaToColumnOnWorksheet(formulaToApply, useLocalFormula, formulaColumn, worksheetName)
 
         Set formulaColumnRange = worksheet.Range(formulaColumnLetter & "2:" & formulaColumnLetter & lastUsedRowNumber)
-        formulaValues = formulaColumnRange.value
+        formulaValues = formulaColumnRange.Value
         If IsArray(formulaValues) = False Then
             singleCellValues(1, 1) = formulaValues
             formulaValues = singleCellValues
@@ -4317,7 +4469,7 @@ Sub DeleteRowsBasedOnFormulaOnWorksheet(ByVal formulaToApply As String, ByVal us
             Dim sortingColumnLetter As String
             Dim sequenceValues() As Long
 
-            formulaColumnRange.value = formulaValues
+            formulaColumnRange.Value = formulaValues
 
             Call AddColumnOnWorksheet(sortingColumn, 7#, worksheetName)
             sortingColumnLetter = FindColumnLetterOnWorksheet(sortingColumn, worksheetName)
@@ -4326,7 +4478,7 @@ Sub DeleteRowsBasedOnFormulaOnWorksheet(ByVal formulaToApply As String, ByVal us
             For rowIndex = 1 To dataRowCount
                 sequenceValues(rowIndex, 1) = rowIndex
             Next rowIndex
-            worksheet.Range(sortingColumnLetter & "2:" & sortingColumnLetter & lastUsedRowNumber).value = sequenceValues
+            worksheet.Range(sortingColumnLetter & "2:" & sortingColumnLetter & lastUsedRowNumber).Value = sequenceValues
 
             Call SortColumnByOrderOnWorksheet(formulaColumn, "Ascending", worksheetName)
 
@@ -4704,7 +4856,7 @@ Sub SetAboutNamedRange(ByVal namedRangeValue As String, ByVal aboutNamedRange As
                         combinedMicroseconds = ConvertDurationToMicroseconds(currentNamedRangeValue) + incomingMicroseconds
                     End If
 
-                    .Range("TotalDuration").value = "Total Duration: " & ConvertMicrosecondsToDuration(combinedMicroseconds) & "."
+                    .Range("TotalDuration").Value = "Total Duration: " & ConvertMicrosecondsToDuration(combinedMicroseconds) & "."
 
                     Call ApplyBoldBeforeFirstColon(.Range("TotalDuration"))
                 End If
@@ -4720,7 +4872,7 @@ Sub SetAboutNamedRange(ByVal namedRangeValue As String, ByVal aboutNamedRange As
                         logRowsSummary = logRows & " Rows."
                     Else
                         Dim logWorksheet As Worksheet: Set logWorksheet = mainWorkbook.Worksheets("Log")
-                        logRows = logWorksheet.Cells(logWorksheet.Rows.Count, 1).End(xlUp).Row - 1
+                        logRows = logWorksheet.Cells(maximumNumberOfRowsInWorksheet, 1).End(xlUp).Row - 1
 
                         If logRows = 1 Then
                             logRowsSummary = logRows & " Row."
@@ -4915,7 +5067,7 @@ Sub ValidateColumnOnWorksheet(ByVal columnName As String, ByVal columnParameterN
     End If
 
     If validationMessage = "" Then
-        lastColumn = worksheet.Cells(1, worksheet.Columns.Count).End(xlToLeft).Column
+        lastColumn = worksheet.Cells(1, maximumNumberOfColumnsInWorksheet).End(xlToLeft).Column
         Set headerRowRange = worksheet.Range(worksheet.Cells(1, 1), worksheet.Cells(1, lastColumn))
         occurrenceCount = Application.WorksheetFunction.CountIf(headerRowRange, columnName)
 
@@ -5340,7 +5492,7 @@ Sub ValidateNumeric(ByVal numeric As Variant, ByVal numericDataType As String, B
     Dim floorValue As Variant
     Dim ceilingValue As Variant
 
-    Call ValidateWhitelist(numericDataType, parameterName, Array("Byte", "Integer", "Long", "Single", "Double", "Currency", "Decimal"), validationMessage)
+    Call ValidateWhitelist(numericDataType, parameterName, Array("Byte", "Integer", "Long", "LongLong", "Single", "Double", "Currency", "Decimal"), validationMessage)
 
     If validationMessage <> "" Then
         If validation = "" Then
@@ -5391,6 +5543,8 @@ Sub ValidateNumeric(ByVal numeric As Variant, ByVal numericDataType As String, B
             actualNumericDataType = "Integer"
         Case vbLong
             actualNumericDataType = "Long"
+        Case vbLongLong
+            actualNumericDataType = "LongLong"
         Case vbSingle
             actualNumericDataType = "Single"
         Case vbDouble
@@ -5408,6 +5562,8 @@ Sub ValidateNumeric(ByVal numeric As Variant, ByVal numericDataType As String, B
             actualFloorDataType = "Integer"
         Case vbLong
             actualFloorDataType = "Long"
+        Case vbLongLong
+            actualFloorDataType = "LongLong"
         Case vbSingle
             actualFloorDataType = "Single"
         Case vbDouble
@@ -5425,6 +5581,8 @@ Sub ValidateNumeric(ByVal numeric As Variant, ByVal numericDataType As String, B
             actualCeilingDataType = "Integer"
         Case vbLong
             actualCeilingDataType = "Long"
+        Case vbLongLong
+            actualCeilingDataType = "LongLong"
         Case vbSingle
             actualCeilingDataType = "Single"
         Case vbDouble
@@ -5524,6 +5682,9 @@ Sub ValidateWorksheet(ByVal worksheetName As String, ByVal parameterName As Stri
     Dim worksheetNameExists As Boolean
     Const invalidWorksheetCharacters As String = "/\?*:[]"
     Dim currentInvalidCharacter As String
+    Dim foundPosition As Long
+    Dim earliestPosition As Long
+    Dim matchedInvalidCharacter As String
 
     worksheetNameExists = WorksheetExists(worksheetName)
 
@@ -5545,12 +5706,19 @@ Sub ValidateWorksheet(ByVal worksheetName As String, ByVal parameterName As Stri
         Dim index As Long
         For index = 1 To Len(invalidWorksheetCharacters)
             currentInvalidCharacter = Mid$(invalidWorksheetCharacters, index, 1)
+            foundPosition = InStr(1, worksheetName, currentInvalidCharacter, vbBinaryCompare)
 
-            If InStr(1, worksheetName, currentInvalidCharacter, vbBinaryCompare) > 0 Then
-                validationMessage = "Worksheet name contains the invalid character """ & currentInvalidCharacter & """ at position " & CStr(index) & "."
-                Exit For
+            If foundPosition > 0 Then
+                If earliestPosition = 0 Or foundPosition < earliestPosition Then
+                    earliestPosition = foundPosition
+                    matchedInvalidCharacter = currentInvalidCharacter
+                End If
             End If
         Next index
+
+        If earliestPosition > 0 Then
+            validationMessage = "Worksheet name contains the invalid character """ & matchedInvalidCharacter & """ at position " & CStr(earliestPosition) & "."
+        End If
     End If
 
     If validationMessage = "" And worksheetNameExists = False And validWorksheet = False Then
@@ -5623,7 +5791,7 @@ Function WorksheetIsEmpty(ByVal worksheetName As String) As Variant
         Exit Function
     End If
 
-    If IsEmpty(worksheet.Range("A1").value) = False Then
+    If IsEmpty(worksheet.Range("A1").Value) = False Then
         WorksheetIsEmpty = False
         Exit Function
     End If
@@ -5646,10 +5814,10 @@ Sub Run()
     Set mainWorkbook = ActiveWorkbook
 
     Set cellStyles = CreateObject("Scripting.Dictionary")
+    Set directories = CreateObject("Scripting.Dictionary")
     Set environment = CreateObject("Scripting.Dictionary")
     Set international = CreateObject("Scripting.Dictionary")
     Set methodRegistry = CreateObject("Scripting.Dictionary")
-    Set paths = CreateObject("Scripting.Dictionary")
     Set report = CreateObject("Scripting.Dictionary")
     Set telemetry = CreateObject("Scripting.Dictionary")
 
