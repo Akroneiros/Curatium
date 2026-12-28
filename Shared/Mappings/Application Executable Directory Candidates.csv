@@ -24,6 +24,8 @@ Android Studio|studio64.exe|Android\Android Studio\bin
 Angry IP Scanner|ipscan.exe|Angry IP Scanner
 Animate|Animate.exe|Adobe\Adobe Animate 2024
 Anki|anki.exe|Anki
+Antigravity App|Antigravity.exe|antigravity
+Antigravity IDE|Antigravity IDE.exe|Antigravity IDE
 AntiMicroX|antimicrox.exe|AntiMicroX\bin
 AnyBurn|AnyBurn.exe|AnyBurn
 AnyDesk|AnyDesk.exe|AnyDesk
@@ -88,6 +90,7 @@ Cap|Cap.exe|Cap
 CapCut|CapCut.exe|CapCut\Apps
 Capture One|CaptureOne.exe|Capture One\Capture One
 Capture2Text|Capture2Text.exe|Capture2Text
+Cemu|Cemu.exe|Cemu_2.6
 Character Animator|Character Animator.exe|Adobe\Adobe Character Animator 2025\Support Files
 Character Animator|Character Animator.exe|Adobe\Adobe Character Animator 2026\Support Files
 Charles Proxy|Charles.exe|Charles
@@ -98,6 +101,7 @@ CherryTree|cherrytree.exe|CherryTree\ucrt64\bin
 Chrome|chrome.exe|Google\Chrome\Application
 Cinebench|Cinebench.exe|Cinebench
 Clip Studio Paint|CLIPStudio.exe|CELSYS\CLIP STUDIO 1.5\CLIP STUDIO
+Comet Browser|comet.exe|Perplexity\Comet\Application
 ComfyUI|ComfyUI.exe|ComfyUI
 CPU-Z|cpuz.exe|CPUID\CPU-Z
 CrystalDiskInfo|DiskInfo64.exe|CrystalDiskInfo
@@ -113,12 +117,14 @@ CurseForge|CurseForge.exe|CurseForge Windows
 Cursor|Cursor.exe|cursor
 CyberChef|CyberChef_v11.2.0.html|CyberChef
 CyberChef|CyberChef_v11.4.0.html|CyberChef
+Cyberduck|Cyberduck.exe|Cyberduck
 CyberGhost|Dashboard.exe|CyberGhost 8
 darktable|darktable.exe|darktable\bin
 DataGrip|datagrip64.exe|JetBrains\DataGrip 2026.1.3\bin
 DataGrip|datagrip64.exe|JetBrains\DataGrip 2026.2.4\bin
 DaVinci Resolve Studio|Resolve.exe|Blackmagic Design\DaVinci Resolve
 DaVinci Resolve|Resolve.exe|Blackmagic Design\DaVinci Resolve
+DAX Studio|DaxStudio.exe|DAX Studio
 DB Browser for SQLite|DB Browser for SQLite.exe|DB Browser for SQLite
 DBeaver|dbeaver.exe|DBeaver
 dBpoweramp Music Converter|MusicConverter.exe|dBpoweramp
@@ -129,6 +135,7 @@ Deluge|deluge.exe|Deluge
 DeSmuME|DeSmuME_0.9.13_x64.exe|DeSmuME
 Devin Desktop|Devin.exe|Devin
 DevToys|DevToys.exe|DevToys Preview
+Diffchecker|Diffchecker.exe|Diffchecker
 digiKam|digikam.exe|digiKam
 Directory Opus|dopus.exe|GPSoftware\Directory Opus
 Discord|Discord.exe|Discord\app-1.0.9213
@@ -170,11 +177,14 @@ ExitLag|ExitLag.exe|ExitLag
 Express Zip|expresszip.exe|NCH Software\ExpressZip
 ExpressVPN|ExpressVPN.exe|ExpressVPN\expressvpn-ui
 f.lux|flux.exe|FluxSoftware\Flux
+FACEIT|FACEIT.exe|FACEIT\app-1.0.0.7586
 FACEIT|FACEIT.exe|FACEIT\app-2.9.0
+Fan Control|FanControl.exe|FanControl
 FastStone Image Viewer|FSViewer.exe|FastStone Image Viewer
 Ferdium|Ferdium.exe|Ferdium
 Fiddler Classic|Fiddler.exe|Fiddler
 Fiddler Everywhere|Fiddler Everywhere.exe|Fiddler Everywhere
+Figma|Figma.exe|Figma\app-126.13.7
 File Juggler|FileJuggler.exe|File Juggler 3
 FileLocator Pro|FileLocatorPro.exe|Mythicsoft\FileLocator Pro
 FileOptimizer|FileOptimizer64.exe|FileOptimizer
@@ -225,6 +235,8 @@ GPT4All|chat.exe|gpt4all\bin
 GPU-Z|GPU-Z.exe|GPU-Z
 GrabIt|GrabIt.exe|GrabIt
 Greenshot|Greenshot.exe|Greenshot
+Grok Bot|Grok Bot.exe|Grok Bot
+Grok Build|Cursor.exe|cursor
 GtkHash|org.gtkhash.gtkhash.exe|gtkhash-w64
 Gyazo|Gyazowin.exe|Gyazo
 HandBrake|HandBrake.exe|HandBrake
@@ -237,6 +249,7 @@ HWiNFO|HWiNFO32.EXE|HWiNFO32
 HWiNFO|HWiNFO64.EXE|HWiNFO64
 HWMonitor|HWMonitor.exe|CPUID\HWMonitor
 HxD|HxD.exe|HxD
+Icecream Screen Recorder|recorder.exe|Icecream Screen Recorder 7
 Icon Editor Pro|gfie.exe|Greenfish Icon Editor Pro 4.5
 Iconset|Iconset.exe|iconset
 IconsExtract|iconsext.exe|NirSoft\IconsExtract
@@ -259,6 +272,7 @@ Inno Setup|Compil32.exe|Inno Setup 6
 Inno Setup|ISIDE.exe|Inno Setup 7
 Insights Capture|Insights Capture.exe|Insights Capture V3
 Insomnia|Insomnia.exe|insomnia
+Insta360 Studio|Insta360 Studio.exe|Insta360\Apps\Insta360 Studio\current
 IntelliJ IDEA|idea64.exe|JetBrains\IntelliJ IDEA 2026.1.3\bin
 IntelliJ IDEA|idea64.exe|JetBrains\IntelliJ IDEA 2026.2.1\bin
 Internet Download Manager|IDMan.exe|Internet Download Manager
@@ -277,8 +291,11 @@ Joplin|Joplin.exe|Joplin
 JoyToKey|JoyToKey.exe|JoyToKey
 JRomManager|JRomManager.exe|JRomManager
 KeePass|KeePass.exe|KeePass Password Safe 2
+KeePassXC|KeePassXC.exe|KeePassXC
 Keyboard Chatter Blocker|KeyboardChatterBlocker.exe|Keyboard Chatter Blocker
 KiCad|kicad.exe|KiCad\10.0\bin
+Kiro Crew|KiroCrew.exe|KiroCrew
+Kiro IDE|Kiro.exe|Kiro
 klogg|klogg.exe|klogg
 KoboldCpp|koboldcpp.exe|KoboldCpp
 Kodi|kodi.exe|Kodi
@@ -287,6 +304,7 @@ Krita|krita.exe|Krita (x86)\bin
 Kyno|Kyno.exe|Lesspain\Kyno
 LatencyMon|LatMon.exe|LatencyMon
 LaunchBox|LaunchBox.exe|LaunchBox\Core
+Lazy Nezumi Pro|LazyNezumiPro.exe|Lazy Nezumi Pro
 Ledger Live|Ledger Live.exe|Ledger Live
 Ledger Wallet|Ledger Wallet.exe|Ledger Live\Ledger Wallet
 Levelator|levelator.exe|Levelator
@@ -334,7 +352,9 @@ MuMuPlayer|MuMuNxMain.exe|Netease\MuMuPlayer\nx_main
 Music Studio|MusicStudio_x64.exe|BorisFX\Music Studio\2026
 MusicBee|MusicBee.exe|MusicBee
 MyPaint|mypaint.exe|mypaint-w64
+NAPS2|NAPS2.exe|NAPS2
 NDI Tools|NDI Launcher.exe|NDI\NDI 6 Tools
+NearSync|NearSync.exe|NearSync
 NeeView|NeeView.exe|NeeLaboratory\NeeView
 Nestopia UE|nestopia.exe|Nestopia UE
 NetLimiter|NLClientApp.exe|Locktime Software\NetLimiter
@@ -346,6 +366,7 @@ Notepad++|notepad++.exe|Notepad++
 Notion|Notion.exe|Notion
 NSIS|NSIS.exe|NSIS
 NVIDIA App|NVIDIA App.exe|NVIDIA Corporation\NVIDIA App\CEF
+NVIDIA Broadcast App|NVIDIA Broadcast.exe|NVIDIA Corporation\NVIDIA Broadcast
 NZXT CAM|NZXT CAM.exe|NZXT CAM
 O&O ShutUp10++|OOSU10.exe|O&O ShutUp10++
 OBS Studio|obs32.exe|obs-studio\bin\32bit
@@ -355,7 +376,9 @@ ocenaudio|ocenaudio.exe|ocenaudio
 Ollama|ollama app.exe|Ollama
 OneDrive|OneDrive.exe|Microsoft OneDrive
 OneNote|ONENOTE.EXE|Microsoft Office\root\Office16
+OpenRGB|OpenRGB.exe|OpenRGB
 OpenToonz|OpenToonz.exe|OpenToonz
+Opera GX|opera.exe|Opera GX
 Opera|opera.exe|Opera
 OSForensics|OSForensics.exe|OSForensics
 Outlook|OUTLOOK.EXE|Microsoft Office\root\Office16
@@ -366,6 +389,7 @@ Pale Moon|palemoon.exe|Pale Moon
 Parsec|parsecd.exe|Parsec
 Particle Illusion Pro|Particle Illusion.exe|BorisFX\Particle Illusion Standalone\19\lib\ParticleIllusion
 PCSX2|pcsx2-qt.exe|PCSX2
+PDF-XChange Editor|PXCEditor.exe|PDF-XChange\PDF Editor
 PeaZip|peazip.exe|PeaZip
 Pencil2D Animation|pencil2d.exe|Pencil2D
 Photo Mechanic|Photo Mechanic.exe|Camera Bits\Photo Mechanic All-in-One
@@ -403,6 +427,7 @@ Process Explorer|procexp64.exe|Process Explorer
 Process Lasso|ProcessLasso.exe|Process Lasso
 Project|WINPROJ.EXE|Microsoft Office\root\Office16
 Proton Mail|Proton Mail.exe|proton_mail\app-1.13.4
+Proton Mail|Proton Mail.exe|proton_mail\app-1.17.0
 Proton VPN|ProtonVPN.Launcher.exe|Proton\VPN
 Proximity|proximity.exe|Cisco\Proximity
 PrusaSlicer|prusa-slicer.exe|Prusa3D\PrusaSlicer
@@ -416,7 +441,10 @@ PyCharm|pycharm64.exe|JetBrains\PyCharm 2026.1.2\bin
 qBittorrent|qbittorrent.exe|qBittorrent
 QGIS|qgis-bin.exe|QGIS 4.0.3\bin
 QGIS|qgis-ltr-bin.exe|QGIS 3.40.15\bin
+Qoder IDE|Qoder IDE.exe|Qoder IDE
+Qoder|Qoder.exe|Qoder
 QuickTime Player|QuickTimePlayer.exe|QuickTime
+R2ModMan|r2modman.exe|r2modman
 Rainmeter|Rainmeter.exe|Rainmeter
 RapidTyping|RapidTyping.exe|RapidTyping 5
 REAPER|reaper.exe|REAPER
@@ -481,6 +509,7 @@ SQL Developer|sqldeveloper.exe|sqldeveloper
 SQL Server Management Studio|SSMS.exe|Microsoft SQL Server Management Studio 21\Release\Common7\IDE
 SQL Server Management Studio|SSMS.exe|Microsoft SQL Server Management Studio 22\Release\Common7\IDE
 Stacher|Stacher7.exe|Stacher7
+Standard Notes|Standard Notes.exe|@standardnotesinner-desktop
 StartAllBack|StartAllBackCfg.exe|StartAllBack
 StartIsBack|StartIsBackCfg.exe|StartIsBack
 Steam|steam.exe|Steam
@@ -489,6 +518,7 @@ Stream Deck|StreamDeck.exe|Elgato\StreamDeck
 Streamer.bot|Streamer.bot.exe|Streamer.bot
 Streamlabs Desktop|Streamlabs OBS.exe|Streamlabs OBS
 Streamster|Streamster.ClientApp.Win.exe|Streamster
+Sublime Text|sublime_text.exe|Sublime Text
 Substance 3D Designer|Adobe Substance 3D Designer.exe|Adobe\Adobe Substance 3D Designer
 Substance 3D Modeler|Adobe Substance 3D Modeler.exe|Adobe\Adobe Substance 3D Modeler
 Substance 3D Painter|Adobe Substance 3D Painter.exe|Adobe\Adobe Substance 3D Painter
@@ -514,6 +544,7 @@ TeamViewer|TeamViewer.exe|TeamViewer
 TeraCopy|TeraCopy.exe|TeraCopy
 TextMaker|TextMaker.exe|SoftMaker Office NX
 Thunderbird|thunderbird.exe|Mozilla Thunderbird
+TickTick|TickTick.exe|TickTick
 TIDAL|TIDAL.exe|TIDAL
 TightVNC|tvnviewer.exe|TightVNC
 TikTok LIVE Studio|TikTok LIVE Studio.exe|TikTok LIVE Studio\1.12.0
@@ -524,6 +555,7 @@ Topaz Gigapixel|Topaz Gigapixel.exe|Topaz Labs LLC\Topaz Gigapixel
 Topaz Photo|Topaz Photo.exe|Topaz Labs LLC\Topaz Photo
 Topaz Video|Topaz Video.exe|Topaz Labs LLC\Topaz Video
 Tor Browser|firefox.exe|Tor Browser\Browser
+TRAE|Trae.exe|Trae
 TreeSize|TreeSize.exe|JAM Software\TreeSize
 TreeSize|TreeSizeFree.exe|JAM Software\TreeSize Free
 Trezor Suite|Trezor Suite.exe|Trezor Suite
@@ -552,6 +584,7 @@ Visio|VISIO.EXE|Microsoft Office\root\Office16
 Visual Studio Code|Code.exe|Microsoft VS Code
 Visual Studio|devenv.exe|Microsoft Visual Studio\18\Community\Common7\IDE
 Visual Studio|devenv.exe|Microsoft Visual Studio\2022\Community\Common7\IDE
+Vita3K|Vita3K.exe|Vita3K
 Vivaldi|vivaldi.exe|Vivaldi\Application
 VLC media player|vlc.exe|VideoLAN\VLC
 vMix|vMix64.exe|vMix
@@ -581,6 +614,7 @@ WinSCP|WinSCP.exe|WinSCP
 WinUAE|winuae64.exe|WinUAE
 WinZip|winzip64.exe|WinZip
 Wirecast|Wirecast.exe|Telestream\Wirecast
+WireGuard|wireguard.exe|WireGuard
 Wireshark|Wireshark.exe|Wireshark
 WizFile|WizFile64.exe|WizFile
 WizTree|WizTree64.exe|WizTree
