@@ -227,7 +227,8 @@ RegisterApplications() {
                 switch dispatchType {
                     case "App Paths":
                         for appPathsBaseRegistryKey in appPathsBaseRegistryKeys {
-                            subkeyPath := appPathsBaseRegistryKey . "\" . executableName
+                            subkeyPath     := appPathsBaseRegistryKey . "\" . executableName
+                            executablePath := ""
 
                             try {
                                 executablePath := RegRead(subkeyPath, "")
@@ -362,13 +363,13 @@ RegisterApplications() {
 
         if !application.Has("Executable Path") && application.Has("Application Directory") {
             if application["Application Executable Directory Candidates"].Length != 1 {
-                totalDotOccurencesInDirectoryName := 0
+                totalDotOccurrencesInDirectoryName := 0
                 for applicationExecutableDirectoryCandidate in application["Application Executable Directory Candidates"] {
                     dotCount := StrLen(applicationExecutableDirectoryCandidate["Directory"]) - StrLen(StrReplace(applicationExecutableDirectoryCandidate["Directory"], "."))
-                    totalDotOccurencesInDirectoryName += dotCount
+                    totalDotOccurrencesInDirectoryName += dotCount
                 }
 
-                if totalDotOccurencesInDirectoryName / application["Application Executable Directory Candidates"].Length >= 2 {
+                if totalDotOccurrencesInDirectoryName / application["Application Executable Directory Candidates"].Length >= 2 {
                     for applicationExecutableDirectoryCandidate in application["Application Executable Directory Candidates"] {
                         if InStr(application["Application Directory"], applicationExecutableDirectoryCandidate["Directory"]) {
                             applicationDirectory := application["Application Directory"]
@@ -1155,7 +1156,6 @@ StartOfficeApplication(applicationName, filePath := "") {
 
     applicationRegistry[applicationName]["Process Identifier"] := WinGetPID("ahk_id " . officeWindowHandle)
 
-
     return officeApplication
 }
 
@@ -1175,7 +1175,7 @@ ExcelStartingRun(documentName, saveDirectory, code, spreadsheetOperationsTemplat
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("documentName As String, saveDirectory As String [Constraint: Directory], code As String, spreadsheetOperationsTemplate As Map, displayName As String [Optional]", methodName, A_LineFile, A_LineNumber + 4, Map(
+        RegisterMethod("documentName As String [Constraint: Filename], saveDirectory As String [Constraint: Directory], code As String, spreadsheetOperationsTemplate As Map, displayName As String [Optional]", methodName, A_LineFile, A_LineNumber + 4, Map(
             "Seconds to Wait for Excel to Close", Map("Default", 8, "Floor", 1, "Ceiling", 60)
         ))
     }
@@ -1266,7 +1266,7 @@ ExcelExtensionRun(documentName, saveDirectory, code, spreadsheetOperationsTempla
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("documentName As String, saveDirectory As String [Constraint: Directory], code As String, spreadsheetOperationsTemplate As Map, displayName As String [Optional], " .
+        RegisterMethod("documentName As String [Constraint: Filename], saveDirectory As String [Constraint: Directory], code As String, spreadsheetOperationsTemplate As Map, displayName As String [Optional], " .
             "foundationCheckpointsCondition As String [Optional], augmentationCheckpointsCondition As String [Optional]", methodName, A_LineFile, A_LineNumber + 6, Map(
                 "Max Attempts", Map("Default", 4, "Floor", 1, "Ceiling", 16, "Delta", 1),
                 "Medium Delay", Map("Default", 1024, "Floor", 256, "Ceiling", 4096),
@@ -1291,7 +1291,7 @@ ExcelExtensionRun(documentName, saveDirectory, code, spreadsheetOperationsTempla
 
     excelFilePath := SearchForUniqueFileInDirectory(documentName, saveDirectory, "xlsx")
     if excelFilePath = "" {
-        LogOperationFailed(operationTrace, A_LineNumber, 'Parameter "' . "documentName" . '" failed validation. ' . "Unable to find file.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Unable to find Excel document in save directory.")
     }
 
     attempts           := 0
@@ -1336,11 +1336,11 @@ ExcelExtensionRun(documentName, saveDirectory, code, spreadsheetOperationsTempla
             }
 
             if !IsSet(aboutWorksheet) && (foundationCheckpointsCondition != "" || augmentationCheckpointsCondition != "") {
-                LogOperationFailed(operationTrace, A_LineNumber, "Worksheet About not found with conditions passed in.")
+                LogOperationFailed(operationTrace, A_LineNumber, 'Worksheet "About" not found which is required when checkpoint conditions are specified.')
             }
 
             if foundationCheckpointsCondition = "" && augmentationCheckpointsCondition != "" {
-                LogOperationFailed(operationTrace, A_LineNumber, "If conditions for Augmentation Checkpoints are present it also requires conditions for Foundation Checkpoints.")
+                LogOperationFailed(operationTrace, A_LineNumber, "Augmentation Checkpoints conditions require Foundation Checkpoints conditions.")
             }
 
             aboutWorksheet := unset
@@ -1525,7 +1525,7 @@ OpenVisualBasicEditorAndRunCode(excelApplication, code) {
 
         excelApplication.DisplayAlerts := true
 
-        visualBasicEditorWindowSearchResults := SearchForWindow("ahk_exe " . applicationRegistry["Excel"]["Executable Filename"] . " ahk_class wndclass_desked_gsk", 60, "Failed to open the Visual Basic editor via ALT+F11 in Excel.")
+        visualBasicEditorWindowSearchResults := SearchForWindow("ahk_exe " . applicationRegistry["Excel"]["Executable Filename"] . " ahk_class wndclass_desked_gsk", 60, "Failed to open the Visual Basic Editor via ALT+F11 in Excel.")
         ActivateWindow(visualBasicEditorWindowSearchResults, true)
         Sleep(tinyDelay + tinyDelay)
         PasteText(code, "'")
@@ -1555,7 +1555,7 @@ OpenVisualBasicEditorAndRunCode(excelApplication, code) {
     }
 
     if !loopWasSuccessful {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to open visual basic editor and run code in " . maxAttempts . " attempts.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to open the Visual Basic Editor and run code in " . maxAttempts . " attempts.")
     }
 
     LogOperationCompleted(operationTrace)
@@ -1710,14 +1710,18 @@ StartSqlServerManagementStudioAndConnect() {
     secondsToWaitForConnectWindowToAppear := settings["Seconds to Wait for Connect Window to Appear"]["Value"]
     secondsToWaitForConnectWindowToClose  := settings["Seconds to Wait for Connect Window to Close"]["Value"]
 
-    Run('"' . applicationRegistry["SQL Server Management Studio"]["Executable Path"] . '"')
+    try {
+        Run('"' . applicationRegistry["SQL Server Management Studio"]["Executable Path"] . '"')
+    } catch as runApplicationError {
+        LogOperationFailed(operationTrace, runApplicationError.Line, runApplicationError.Message)
+    }
     sqlServerManagementStudioConnectToServerWindowSearchResults := SearchForWindow("Connect ahk_exe " . applicationRegistry["SQL Server Management Studio"]["Executable Filename"], secondsToWaitForConnectWindowToAppear, "Connect to Server Window not found.")
     ActivateWindow(sqlServerManagementStudioConnectToServerWindowSearchResults)
 
     SendInput("{Enter}") ; Connect
 
-    if !WinWaitClose("Connect ahk id " . sqlServerManagementStudioConnectToServerWindowSearchResults["Window Handle"],, secondsToWaitForConnectWindowToClose) {
-        LogOperationFailed(operationTrace, A_LineNumber, "Connection failed.")
+    if !WinWaitClose("Connect ahk_id " . sqlServerManagementStudioConnectToServerWindowSearchResults["Window Handle"], , secondsToWaitForConnectWindowToClose) {
+        LogOperationFailed(operationTrace, A_LineNumber, "Connect to Server window did not close within " . secondsToWaitForConnectWindowToClose . " seconds.")
     }
 
     sqlServerManagementStudioMainWindowSearchResults := SearchForWindow("ahk_exe " . applicationRegistry["SQL Server Management Studio"]["Executable Filename"], 60)
@@ -1830,30 +1834,47 @@ ExecuteSqlQueryAndSaveAsCsv(code, saveDirectory, filename) {
         Sleep(mediumDelay)
         PasteText(savePath)
         Sleep(shortDelay)
+        fileExistsAlready    := !!FileExist(savePath)
+        previousModifiedTime := ""
+        if fileExistsAlready {
+            try {
+                previousModifiedTime := FileGetTime(savePath, "M")
+            } catch as fileTimeError {
+                LogOperationFailed(operationTrace, fileTimeError.Line, fileTimeError.Message)
+            }
+        }
         SendInput("{Enter}") ; Save
 
         maximumWaitMilliseconds := longDelay * 10
         startTickCount          := DllCall("Kernel32\GetTickCount64", "UInt64")
 
-        fileExistsAlready := !!FileExist(savePath)
-
         if !fileExistsAlready {
             while !FileExist(savePath) && (DllCall("Kernel32\GetTickCount64", "UInt64") - startTickCount) < maximumWaitMilliseconds {
                 Sleep(shortDelay)
             }
-        }
 
-        if fileExistsAlready {
-            previousModifiedTime := FileGetTime(savePath, "M")
+            if !FileExist(savePath) {
+                LogOperationFailed(operationTrace, A_LineNumber, "Timed out waiting for file to be saved: " . savePath)
+            }
+        } else {
             Sleep(longDelay)
             SendInput("y") ; Yes
             startTickCount := DllCall("Kernel32\GetTickCount64", "UInt64")
             Sleep(longDelay)
-            while FileGetTime(savePath, "M") = previousModifiedTime && (DllCall("Kernel32\GetTickCount64", "UInt64") - startTickCount) < maximumWaitMilliseconds {
+
+            currentModifiedTime := previousModifiedTime
+            while (DllCall("Kernel32\GetTickCount64", "UInt64") - startTickCount) < maximumWaitMilliseconds {
+                try {
+                    currentModifiedTime := FileGetTime(savePath, "M")
+                    if currentModifiedTime != previousModifiedTime {
+                        break
+                    }
+                }
+
                 Sleep(shortDelay)
             }
 
-            if FileGetTime(savePath, "M") = previousModifiedTime {
+            if currentModifiedTime = previousModifiedTime {
                 LogOperationFailed(operationTrace, A_LineNumber, "Timed out waiting for overwrite: " . savePath)
             }
 

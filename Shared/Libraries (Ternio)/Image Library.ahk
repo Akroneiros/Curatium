@@ -349,7 +349,8 @@ ExtractImagesFromCatalogToDirectory(imageLibraryCatalogPath, extractDirectory) {
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("imageLibraryCatalogPath As String [Constraint: Path], extractDirectory As String [Constraint: Directory]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [imageLibraryCatalogPath], "Extract Images From Catalog")
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [imageLibraryCatalogPath, extractDirectory], "Extract Images from Catalog to Directory")
+    operationTrace := LogOperationStart(operationTrace)
 
     imageLibraryCatalogHash    := GetFileHash(imageLibraryCatalogPath, "SHA-256")
     imageLibraryCatalogContent := ReadFileOnHashMatch(imageLibraryCatalogPath, imageLibraryCatalogHash)
@@ -360,8 +361,8 @@ ExtractImagesFromCatalogToDirectory(imageLibraryCatalogPath, extractDirectory) {
     imageLibraryCatalogPathComponents := GetPathComponents(imageLibraryCatalogPath)
 
     for image in imageLibraryCatalogEntries {
-        image["DPI Scale"] := ExtractRowMapFromArrayOfMapsForKeyValueMatch(system["Constants"]["Scales"], "Counter", image["DPI Scale"])["Scale"]
-        image["Display Resolution"] := ExtractRowMapFromArrayOfMapsForKeyValueMatch(system["Constants"]["Resolutions"], "Counter", image["Display Resolution"])["Resolution"]
+        image["DPI Scale"]          := ExtractRowMapFromArrayOfMapsForKeyValueMatch(system["Constants"]["DPI Scales"], "Identifier", image["DPI Scale"])["DPI Scale"]
+        image["Display Resolution"] := ExtractRowMapFromArrayOfMapsForKeyValueMatch(system["Constants"]["Display Resolutions"], "Identifier", image["Display Resolution"])["Display Resolution"]
 
         if IsInteger(image["Image Library Data Reference"]) {
             image["Image Library Data Reference"] := ExtractRowMapFromArrayOfMapsForKeyValueMatch(system["Mappings"]["Applications"], "Counter", image["Image Library Data Reference"])["Name"]
@@ -433,7 +434,7 @@ ExtractImageCoordinates(imageSearchResults) {
 
     if imageSearchResults["Success"] = false {
         LogOperationFailed(operationTrace, A_LineNumber, "Image (" . imageSearchResults["Name"] . ")" . " not found in directory (" . imageSearchResults["Directory"] .
-            "). Failed after " . imageSearchResults["Times Attempted"] . " attempts with " . imageSearchResults["Medium Delay"] . " milliseconds delay between each attempt.")
+            "). Failed after " . imageSearchResults["Passes Attempted"] . " passes with " . imageSearchResults["Polling Interval"] . " milliseconds polling interval (timeout: " . imageSearchResults["Timeout Seconds"] . " seconds).")
     }
 
     coordinatePair := imageSearchResults["Coordinate Pair"]

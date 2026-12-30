@@ -297,8 +297,8 @@ WaitUntilFileIsModifiedToday(filePath) {
             "Max Wait Minutes", Map("Default", 360, "Floor", 1, "Ceiling", 1438)
         ))
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath], "Wait Until File is Modified Today")
-    overlayValue   := "Wait Until File is Modified Today: " . filePath
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath], "Wait Until File Is Modified Today")
+    overlayValue   := "Wait Until File Is Modified Today (" . filePath . ")"
     operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     settings := methodRegistry[methodName]["Settings"]
@@ -318,11 +318,13 @@ WaitUntilFileIsModifiedToday(filePath) {
 
     Loop maxLoops {
         if FileExist(filePath) {
-            fileModifiedDate := FileGetTime(filePath, "M")
-            fileModifiedDate := FormatTime(fileModifiedDate, "yyyy-MM-dd")
+            try {
+                fileModifiedDate := FileGetTime(filePath, "M")
+                fileModifiedDate := FormatTime(fileModifiedDate, "yyyy-MM-dd")
 
-            if dateOfToday = fileModifiedDate {
-                break
+                if dateOfToday = fileModifiedDate {
+                    break
+                }
             }
         }
 
@@ -505,7 +507,7 @@ AdjustTimestampByTimeAmount(isoTimestamp, timeUnit, time) {
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         timeUnitWhitelist := Format('"{1}", "{2}", "{3}", "{4}", "{5}", "{6}"', "Days", "Hours", "Minutes", "Seconds", "Milliseconds", "Microseconds")
-        RegisterMethod("isoTimestamp As String [Constraint: ISO Date Time], timeUnit As String [Whitelist: " . timeUnitWhitelist . "], time as Integer", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("isoTimestamp As String [Constraint: ISO Date Time], timeUnit As String [Whitelist: " . timeUnitWhitelist . "], time As Integer", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [isoTimestamp, timeUnit, time])
 
@@ -599,15 +601,11 @@ ConvertFileTimeToUtcTimestamp(fileTime, precision) {
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         precisionWhitelist := Format('"{1}", "{2}", "{3}"', "Seconds", "Milliseconds", "Microseconds")
-        RegisterMethod("fileTime As Integer, precision As String [Whitelist: " . precisionWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("fileTime As Integer [Constraint: File Time], precision As String [Whitelist: " . precisionWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [fileTime, precision])
 
     static systemTimeBuffer := Buffer(16)
-
-    if fileTime > 2650467743999999990 {
-        LogOperationFailed(operationTrace, A_LineNumber, "File time exceeds the maximum supported date of 9999-12-31 23:59:59.999999.")
-    }
 
     convertedSuccessfully := DllCall("Kernel32\FileTimeToSystemTime", "Int64*", fileTime, "Ptr", systemTimeBuffer.Ptr, "Int")
     if !convertedSuccessfully {
@@ -716,7 +714,7 @@ ConvertLocalTimestampToUtcTimestampUsingTimeZoneKey(localTimestamp, timeZoneKeyN
 
     convertedLocalTimeToUtcSuccessfully := DllCall("Kernel32\TzSpecificLocalTimeToSystemTimeEx", "Ptr", dynamicTimeZoneInformationBuffer.Ptr, "Ptr", localSystemTimeBuffer.Ptr, "Ptr", utcSystemTimeBuffer.Ptr, "Int")
     if !convertedLocalTimeToUtcSuccessfully {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert local timestamp to UTC. [Kernel32\TzSpecificLocalTimeToSystemTimeEx, System Error Code: " A_LastError "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert local timestamp to UTC. [Kernel32\TzSpecificLocalTimeToSystemTimeEx, System Error Code: " . A_LastError . "]")
     }
 
     year   := NumGet(utcSystemTimeBuffer, 0,  "UShort")
@@ -730,49 +728,6 @@ ConvertLocalTimestampToUtcTimestampUsingTimeZoneKey(localTimestamp, timeZoneKeyN
     if localTimestampLength > 19 {
         utcTimestamp .= SubStr(localTimestamp, 20)
     }
-
-    return utcTimestamp
-}
-
-ConvertUnixTimeToUtcTimestampOld(unixSeconds) {
-    static timingBuffer     := Buffer(24, 0)
-    static qpcPrePointer    := timingBuffer.Ptr
-    static timestampPointer := timingBuffer.Ptr + 8
-    static qpcPostPointer   := timingBuffer.Ptr + 16
-
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
-    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
-
-    static methodName := A_ThisFunc
-    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("unixSeconds As Integer", methodName, A_LineFile, A_LineNumber + 2, Map())
-    }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [unixSeconds])
-
-    if unixSeconds < -11644473600 {
-        LogOperationFailed(operationTrace, A_LineNumber, "Unix Seconds predates 1601-01-01 UTC and cannot be represented as FILETIME: " . unixSeconds)
-    }
-
-    fileTimeTicks := (unixSeconds + 11644473600) * 10000000
-
-    static fileTimeBuffer := Buffer(8, 0)
-    NumPut("UInt64", fileTimeTicks, fileTimeBuffer)
-
-    static systemTimeBuffer := Buffer(16, 0)
-    convertedSuccessfully := DllCall("Kernel32\FileTimeToSystemTime", "Ptr", fileTimeBuffer.Ptr, "Ptr", systemTimeBuffer.Ptr, "Int")
-    if !convertedSuccessfully {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert a file time to system time format. [Kernel32\FileTimeToSystemTime" . ", System Error Code: " . A_LastError . "]")
-    }
-
-    year   := NumGet(systemTimeBuffer,  0, "UShort")
-    month  := NumGet(systemTimeBuffer,  2, "UShort")
-    day    := NumGet(systemTimeBuffer,  6, "UShort")
-    hour   := NumGet(systemTimeBuffer,  8, "UShort")
-    minute := NumGet(systemTimeBuffer, 10, "UShort")
-    second := NumGet(systemTimeBuffer, 12, "UShort")
-
-    utcTimestamp := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, month, day, hour, minute, second)
 
     return utcTimestamp
 }
@@ -839,94 +794,6 @@ ConvertUtcTimestampToInteger(utcTimestamp) {
     return utcTimestampInteger
 }
 
-ConvertUtcTimestampToLocalTimestampUsingTimeZoneKeyOld(utcTimestamp, timeZoneKeyName) {
-    static timingBuffer     := Buffer(24, 0)
-    static qpcPrePointer    := timingBuffer.Ptr
-    static timestampPointer := timingBuffer.Ptr + 8
-    static qpcPostPointer   := timingBuffer.Ptr + 16
-
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
-    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
-    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
-
-    static methodName := A_ThisFunc
-    if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("utcTimestamp As String [Constraint: ISO Date Time], timeZoneKeyName As String", methodName, A_LineFile, A_LineNumber + 2, Map())
-    }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [utcTimestamp, timeZoneKeyName])
-
-    utcTimestampLength := StrLen(utcTimestamp)
-    if utcTimestampLength = 26 {
-        utcTimestamp := SubStr(utcTimestamp, 1, -3)
-    }
-
-    utcTimestamp       := RegExReplace(utcTimestamp, "\D")
-    utcTimestampLength := StrLen(utcTimestamp)
-
-    year   := SubStr(utcTimestamp,  1, 4) + 0
-    month  := SubStr(utcTimestamp,  5, 2) + 0
-    day    := SubStr(utcTimestamp,  7, 2) + 0
-    hour   := SubStr(utcTimestamp,  9, 2) + 0
-    minute := SubStr(utcTimestamp, 11, 2) + 0
-    second := SubStr(utcTimestamp, 13, 2) + 0
-
-    milliseconds := unset
-    if utcTimestampLength = 17 {
-        milliseconds := SubStr(utcTimestamp, 15) + 0
-    } else {
-        milliseconds := 0
-    }
-
-    utcSystemTimeBuffer := Buffer(16, 0)
-    NumPut("UShort", year, utcSystemTimeBuffer, 0)
-    NumPut("UShort", month, utcSystemTimeBuffer, 2)
-    NumPut("UShort", day, utcSystemTimeBuffer, 6)
-    NumPut("UShort", hour, utcSystemTimeBuffer, 8)
-    NumPut("UShort", minute, utcSystemTimeBuffer, 10)
-    NumPut("UShort", second, utcSystemTimeBuffer, 12)
-    NumPut("UShort", milliseconds, utcSystemTimeBuffer, 14)
-
-    static DYNAMIC_TIME_ZONE_INFORMATION_SIZE        := 432
-    static DYNAMIC_DAYLIGHT_TIME_DISABLED_OFFSET     := 428
-    static TIME_ZONE_KEY_NAME_OFFSET                 := 172
-
-    static timezoneCache := Map()
-    if !timezoneCache.Has(timeZoneKeyName) {
-        preparedBuffer := Buffer(DYNAMIC_TIME_ZONE_INFORMATION_SIZE, 0)
-
-        StrPut(timeZoneKeyName, preparedBuffer.Ptr + TIME_ZONE_KEY_NAME_OFFSET, 128, "UTF-16")
-        NumPut("UChar", 0, preparedBuffer, DYNAMIC_DAYLIGHT_TIME_DISABLED_OFFSET)
-
-        timezoneCache[timeZoneKeyName] := preparedBuffer
-    }
-
-    dynamicTimeZoneInformationBuffer := timezoneCache[timeZoneKeyName]
-
-    static localSystemTimeBuffer := Buffer(16, 0)
-
-    convertedUtcToLocalSuccessfully := DllCall("Kernel32\SystemTimeToTzSpecificLocalTimeEx", "Ptr", dynamicTimeZoneInformationBuffer.Ptr, "Ptr", utcSystemTimeBuffer.Ptr, "Ptr", localSystemTimeBuffer.Ptr, "Int")
-    if !convertedUtcToLocalSuccessfully {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert UTC timestamp to local timestamp. [Kernel32\SystemTimeToTzSpecificLocalTimeEx, System Error Code: " A_LastError "]")
-    }
-
-    year         := NumGet(localSystemTimeBuffer, 0,  "UShort")
-    month        := NumGet(localSystemTimeBuffer, 2,  "UShort")
-    day          := NumGet(localSystemTimeBuffer, 6,  "UShort")
-    hour         := NumGet(localSystemTimeBuffer, 8,  "UShort")
-    minute       := NumGet(localSystemTimeBuffer, 10, "UShort")
-    second       := NumGet(localSystemTimeBuffer, 12, "UShort")
-    milliseconds := NumGet(localSystemTimeBuffer, 14, "UShort")
-
-    localTimestamp := unset
-    if utcTimestampLength = 17 {
-        localTimestamp := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}", year, month, day, hour, minute, second, milliseconds)
-    } else {
-        localTimestamp := Format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, month, day, hour, minute, second)
-    }
-
-    return localTimestamp
-}
-
 ConvertUtcTimestampToLocalTimestampUsingTimeZoneKey(utcTimestamp, timeZoneKeyName) {
     static timingBuffer     := Buffer(24, 0)
     static qpcPrePointer    := timingBuffer.Ptr
@@ -972,7 +839,7 @@ ConvertUtcTimestampToLocalTimestampUsingTimeZoneKey(utcTimestamp, timeZoneKeyNam
 
     convertedUtcToLocalSuccessfully := DllCall("Kernel32\SystemTimeToTzSpecificLocalTimeEx", "Ptr", dynamicTimeZoneInformationBuffer.Ptr, "Ptr", utcSystemTimeBuffer.Ptr, "Ptr", localSystemTimeBuffer.Ptr, "Int")
     if !convertedUtcToLocalSuccessfully {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert UTC timestamp to local timestamp. [Kernel32\SystemTimeToTzSpecificLocalTimeEx, System Error Code: " A_LastError "]")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to convert UTC timestamp to local timestamp. [Kernel32\SystemTimeToTzSpecificLocalTimeEx, System Error Code: " . A_LastError . "]")
     }
 
     year   := NumGet(localSystemTimeBuffer, 0,  "UShort")
@@ -1008,14 +875,14 @@ ExtractTrailingDateAsIso(inputValue, dateOrder) {
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [inputValue, dateOrder])
 
     static separatedDatePatterns := Map(
-        "Day-Month-Year", "s).*(?<!\d)(?<Day>0[1-9]|[12]\d|3[01])(?<Separator>[-./ ])(?<Month>0[1-9]|1[0-2])\k<Separator>(?<Year>(?:19|20)\d{2})",
-        "Month-Day-Year", "s).*(?<!\d)(?<Month>0[1-9]|1[0-2])(?<Separator>[-./ ])(?<Day>0[1-9]|[12]\d|3[01])\k<Separator>(?<Year>(?:19|20)\d{2})",
-        "Year-Month-Day", "s).*(?<!\d)(?<Year>(?:19|20)\d{2})(?<Separator>[-./ ])(?<Month>0[1-9]|1[0-2])\k<Separator>(?<Day>0[1-9]|[12]\d|3[01])"
+        "Day-Month-Year", "s).*(?<!\d)(?<Day>0[1-9]|[12]\d|3[01])(?<Separator>[-./ ])(?<Month>0[1-9]|1[0-2])\k<Separator>(?<Year>(?:19|20)\d{2})(?!\d)",
+        "Month-Day-Year", "s).*(?<!\d)(?<Month>0[1-9]|1[0-2])(?<Separator>[-./ ])(?<Day>0[1-9]|[12]\d|3[01])\k<Separator>(?<Year>(?:19|20)\d{2})(?!\d)",
+        "Year-Month-Day", "s).*(?<!\d)(?<Year>(?:19|20)\d{2})(?<Separator>[-./ ])(?<Month>0[1-9]|1[0-2])\k<Separator>(?<Day>0[1-9]|[12]\d|3[01])(?!\d)"
     )
     static compactDatePatterns := Map(
-        "Day-Month-Year", "s).*(?<!\d)(?<Day>0[1-9]|[12]\d|3[01])(?<Month>0[1-9]|1[0-2])(?<Year>(?:19|20)\d{2})",
-        "Month-Day-Year", "s).*(?<!\d)(?<Month>0[1-9]|1[0-2])(?<Day>0[1-9]|[12]\d|3[01])(?<Year>(?:19|20)\d{2})",
-        "Year-Month-Day", "s).*(?<!\d)(?<Year>(?:19|20)\d{2})(?<Month>0[1-9]|1[0-2])(?<Day>0[1-9]|[12]\d|3[01])"
+        "Day-Month-Year", "s).*(?<!\d)(?<Day>0[1-9]|[12]\d|3[01])(?<Month>0[1-9]|1[0-2])(?<Year>(?:19|20)\d{2})(?!\d)",
+        "Month-Day-Year", "s).*(?<!\d)(?<Month>0[1-9]|1[0-2])(?<Day>0[1-9]|[12]\d|3[01])(?<Year>(?:19|20)\d{2})(?!\d)",
+        "Year-Month-Day", "s).*(?<!\d)(?<Year>(?:19|20)\d{2})(?<Month>0[1-9]|1[0-2])(?<Day>0[1-9]|[12]\d|3[01])(?!\d)"
     )
 
     isoDate := ""

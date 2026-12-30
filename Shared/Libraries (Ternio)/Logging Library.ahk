@@ -10,7 +10,7 @@ LogEngineStart(telemetrySamplingWindowInMilliseconds := 256) {
     global system
 
     hasPreciseFileTime := DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "Kernel32", "Ptr"), "AStr", "GetSystemTimePreciseAsFileTime", "Ptr")
-    if !hasPreciseFileTime && (Type(telemetrySamplingWindowInMilliseconds) != "Integer" || telemetrySamplingWindowInMilliseconds < 32) {
+    if !hasPreciseFileTime || Type(telemetrySamplingWindowInMilliseconds) != "Integer" || telemetrySamplingWindowInMilliseconds < 32 {
         ExitApp()
     }
 
@@ -231,19 +231,25 @@ LogEngineStart(telemetrySamplingWindowInMilliseconds := 256) {
     ComputeMouseMoveSpeed("0x0", "2x2")
     ConvertArrayToLineSeparatedString(["1st Line", "2nd Line"])
     ConvertHexStringToBase64("48656c6c6f20576f726c6421")
-    ConvertLocalTimestampToUtcTimestampUsingTimeZoneKey("2020-01-01 12:00:00", system["Environment"]["Time Zone"]["Key Name"])
     ConvertStringToVbaStringExpression("Text")
-    ConvertUtcTimestampToLocalTimestampUsingTimeZoneKey("2020-01-01 12:00:00", system["Environment"]["Time Zone"]["Key Name"])
+    ConvertValueForKeyInArrayOfMapsToInteger("Key", [Map("Key", "0")])
+    ExtractRowMapFromArrayOfMapsForKeyValueMatch([Map("Key", "Value")], "Key", "Value")
+    ExtractUniqueValuesForKeyFromArrayOfMaps([Map("Key", "Value")], "Key")
+    ExtractUniqueValuesForKeyFromMapOfMaps(Map("Outer", Map("Key", "Value")), "Key")
+    ExtractValuesFromArrayDimension([["Value"]], 1)
     GetBase64FromFile(paths["DPI Scales"])
     KeyboardShortcut("CTRL", "F16")
     ModifyScreenCoordinates(2, 2, "0x0")
     RemoveDuplicatesFromArray(["0", "0"])
+    SearchForWindow("NonExistentWindowTitle", 0)
 
     AdjustTimestampByTimeAmount("2000-01-01 00:00:00", "Seconds", 1)
     ConvertFileTimeToUtcTimestamp(0, "Seconds")
     ConvertIntegerToUtcTimestamp(telemetry["UTC Timestamp Integer"])
+    ConvertLocalTimestampToUtcTimestampUsingTimeZoneKey("2020-01-01 12:00:00", system["Environment"]["Time Zone"]["Key Name"])
     ConvertUnixTimeToUtcTimestamp(0)
     ConvertUtcTimestampToInteger(telemetry["UTC Timestamp Precise"])
+    ConvertUtcTimestampToLocalTimestampUsingTimeZoneKey("2020-01-01 12:00:00", system["Environment"]["Time Zone"]["Key Name"])
     ExtractTrailingDateAsIso("(01.01.2000)", "Month-Day-Year")
     GetDirectoryTimeAsTimestamp(directories["Constants"], "Created")
     GetFileTimeAsTimestamp(paths["DPI Scales"], "Created")
@@ -255,7 +261,9 @@ LogEngineStart(telemetrySamplingWindowInMilliseconds := 256) {
     GetTextFileLineCount(paths["DPI Scales"])
     ParseDelimitedRowsToArrayOfMaps("Header" . constants["New Line"] . "Data")
     ReadFile(paths["DPI Scales"])
-    SearchForUniqueFileInDirectory("DPI Scales (2026-12-08)", directories["Constants"], "csv")
+    SearchForUniqueFileInDirectory("DPI Scales", directories["Constants"], "csv")
+
+    ExtractImageCoordinates(Map("Success", true, "Coordinate Pair", "0x0"))
 
     warmedUp := false
     for imagePath in [
@@ -445,16 +453,13 @@ LogEngineStart(telemetrySamplingWindowInMilliseconds := 256) {
         mappings["Application Names"][application["Name"]] := application["Counter"]
     }
 
+    spreadsheetOperationsTemplateReleasesContent := ReadFile(paths["Spreadsheet Operations Template Releases"])
+    spreadsheetOperationsTemplateReleasesEntries := ParseDelimitedRowsToArrayOfMaps(spreadsheetOperationsTemplateReleasesContent, "|", "Version|Release Date|Intro SHA-256 Hash|Outro SHA-256 Hash")
+
     mappings["Spreadsheet Operations Template Releases"] := Map()
-    outroReleases := GetFilesFromDirectory(system["Directories"]["Spreadsheet Operations Template"], "*Outro*")
-    for release in outroReleases {
-        filenameNoExtension := GetPathComponents(release)["Filename No Extension"]
-        insideParenthesis   := StrReplace(filenameNoExtension, "Spreadsheet Operations Template (", "")
-        insideParenthesis   := StrReplace(insideParenthesis, ") Outro", "")
-        if StrLen(insideParenthesis) != 5 {
-            releaseDate := ExtractTrailingDateAsIso(insideParenthesis, "Year-Month-Day")
-            mappings["Spreadsheet Operations Template Releases"][insideParenthesis] := releaseDate["Extracted Date"]
-        }
+    for releaseEntry in spreadsheetOperationsTemplateReleasesEntries {
+        releaseKey := "v" . releaseEntry["Version"] . ", " . releaseEntry["Release Date"]
+        mappings["Spreadsheet Operations Template Releases"][releaseKey] := releaseEntry
     }
 
     if !FileExist(paths["Project Configuration"]) {
@@ -462,7 +467,7 @@ LogEngineStart(telemetrySamplingWindowInMilliseconds := 256) {
         defaultConfiguration := StrReplace(
         '{' . newLine .
             '    "Application Whitelist": [' . newLine .
-                '        ' .  newLine .
+                '        ' . newLine .
             '    ],' . newLine .
             '    "Application Executable Directory Candidates": [' . newLine .
                 '        '  . newLine .
@@ -478,7 +483,7 @@ LogEngineStart(telemetrySamplingWindowInMilliseconds := 256) {
                 '        "Image Variant Preset": "' . 'NATO Phonetic Alphabet' . '",' . newLine .
                 '        "Computer Alias": "' .       '' . '",' . newLine .
                 '        "Advanced Mode": ' .         'false,' . newLine .
-                '        "Unified Extensible Firmware Interface Plug and Play ID Unofficial Registry": "' . directories["Mappings"] . "Unified Extensible Firmware Interface Plug and Play ID Unofficial Registry.csv" . '"' newLine .
+                '        "Unified Extensible Firmware Interface Plug and Play ID Unofficial Registry": "' . directories["Mappings"] . "Unified Extensible Firmware Interface Plug and Play ID Unofficial Registry.csv" . '"' . newLine .
             '    },' . newLine .
             '    "Execution Log": {' . newLine .
             '        "Project Hash": false,' . newLine .
@@ -541,7 +546,7 @@ LogEngineStart(telemetrySamplingWindowInMilliseconds := 256) {
         try {
             FileAppend(defaultConfiguration, paths["Project Configuration"], "UTF-8-RAW")
         } catch as defaultProjectConfigurationFileCreationError {
-            LogOperationFailed(operationTrace, A_LineNumber, "Failed to create default project configuration file. " . defaultProjectConfigurationFileCreationError)
+            LogOperationFailed(operationTrace, defaultProjectConfigurationFileCreationError.Line, "Failed to create default project configuration file. " . defaultProjectConfigurationFileCreationError.Message)
         }
     }
 
@@ -691,7 +696,7 @@ LogEngineStart(telemetrySamplingWindowInMilliseconds := 256) {
 
     for label in [
         "Refresh Rate", "Timeout Before Lock", "Windows Installation Date", "CPU", "Display GPU", "Memory Size and Type", "Monitor", "Motherboard", "BIOS", "System Disk",
-        "System Disk Total Bytes", "Project Hash", "Application Library Hash", "Base Library Hash", "Chrono Library Hash", "File Library Hash", "Image Library Hash", "Logging Library Hash"
+        "System Disk Total Bytes", "System Disk Windows Total Size", "Project Hash", "Application Library Hash", "Base Library Hash", "Chrono Library Hash", "File Library Hash", "Image Library Hash", "Logging Library Hash"
     ] {
         if !configuration["Execution Log"][label] {
             continue
@@ -721,9 +726,13 @@ LogEngineStart(telemetrySamplingWindowInMilliseconds := 256) {
                 }
 
                 hardware["Motherboard"]["BIOS"] := GetBios()
-            case "System Disk", "System Disk Total Bytes":
+            case "System Disk":
                 if !hardware.Has("System Disk") {
                     hardware["System Disk"] := GetDiskModel(constants["System Drive"])
+                }
+            case "System Disk Total Bytes", "System Disk Windows Total Size":
+                if !telemetry.Has("System Disk Space Snapshot") {
+                    telemetry["System Disk Space Snapshot"] := GetDriveSpaceSnapshot(constants["System Drive"])
                 }
         }
     }
@@ -1598,7 +1607,7 @@ LogOperationFailed(operationTrace, errorLineNumber := 0, errorMessage := "") {
 
     declaration              := RegExReplace(methodRegistry[operationTrace["Method Name"]]["Declaration"], " <\d+>$", "")
     parametersAndArguments   := methodRegistry[operationTrace["Method Name"]]["Parameters"] != "" ? "Parameters: " . methodRegistry[operationTrace["Method Name"]]["Parameters"] . newLine . "Arguments: " . operationTrace["Arguments Full"] . newLine : ""
-    errorMessageDialogPrompt := "Declaration: " .  declaration . " (" . system["Runtime"]["Library Release"] . ")" . newLine . parametersAndArguments . "Line Number: " . errorLineNumber . newLine
+    errorMessageDialogPrompt := "Declaration: " . declaration . " (" . system["Runtime"]["Library Release"] . ")" . newLine . parametersAndArguments . "Line Number: " . errorLineNumber . newLine
     errorMessageOperationLog := RegisterSymbol(errorMessage, "Error")
     windowTitle              := "AutoHotkey v" . system["Runtime"]["AutoHotkey Version"] . ": " . A_ScriptName
 
@@ -1645,8 +1654,8 @@ LogOperationFailed(operationTrace, errorLineNumber := 0, errorMessage := "") {
         operationSequenceNumber . "|" . ; Operation Sequence Number
         "F" .                     "|" . ; Status
         queryPerformanceCounter . "|" . ; Query Performance Counter
-        utcTimestampFileTime      "|" . ; UTC Timestamp File Time
-        context                   "|" . ; Method or Context
+        utcTimestampFileTime .    "|" . ; UTC Timestamp File Time
+        context .                 "|" . ; Method or Context
         errorMessageOperationLog        ; Arguments or Error Message
 
     (logToFile)
@@ -2376,7 +2385,7 @@ BatchAppendLog(logName, logLines) {
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         logNameWhitelist := Format('"{1}", "{2}", "{3}"', "Execution Log", "Operation Log", "Telemetry Log")
-        RegisterMethod("logName As String [Whitelist: " . logNameWhitelist . "], logLines as Array", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("logName As String [Whitelist: " . logNameWhitelist . "], logLines As Array", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [logName, logLines])
 

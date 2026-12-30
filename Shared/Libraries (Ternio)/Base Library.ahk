@@ -168,27 +168,18 @@ BuildSpreadsheetOperationsTemplate(release) {
         LogOperationFailed(operationTrace, A_LineNumber, "The application " . applicationName . " is not available.")
     }
 
-    versionManifestPath := system["Directories"]["Spreadsheet Operations Template"] . "Version Manifest.ini"
+    releaseEntry := system["Mappings"]["Spreadsheet Operations Template Releases"][release]
+    version      := releaseEntry["Version"]
+    releaseDate  := releaseEntry["Release Date"]
 
-    spreadsheetOperationsTemplate := Map()
-
-    versions := IniRead(versionManifestPath)
-    Loop Parse versions, "`n", "`r" {
-        version     := A_LoopField
-        releaseDate := IniRead(versionManifestPath, version, "ReleaseDate")
-
-        if release = "v" . version . ", " . releaseDate {
-            spreadsheetOperationsTemplate["Version"]       := version
-            spreadsheetOperationsTemplate["Release Date"]  := releaseDate
-            spreadsheetOperationsTemplate["Intro SHA-256"] := IniRead(versionManifestPath, version, "IntroSHA-256")
-            spreadsheetOperationsTemplate["Outro SHA-256"] := IniRead(versionManifestPath, version, "OutroSHA-256")
-            spreadsheetOperationsTemplate["Intro Code"]    := ReadFileOnHashMatch(system["Directories"]["Spreadsheet Operations Template"] . "Spreadsheet Operations Template (v" . version . ", " . releaseDate . ") Intro.vba",
-                spreadsheetOperationsTemplate["Intro SHA-256"])
-            spreadsheetOperationsTemplate["Outro Code"]    := ReadFileOnHashMatch(system["Directories"]["Spreadsheet Operations Template"] . "Spreadsheet Operations Template (v" . version . ", " . releaseDate . ") Outro.vba",
-                spreadsheetOperationsTemplate["Outro SHA-256"])
-            break
-        }
-    }
+    spreadsheetOperationsTemplate := Map(
+        "Version",       version,
+        "Release Date",  releaseDate,
+        "Intro SHA-256", releaseEntry["Intro SHA-256 Hash"],
+        "Outro SHA-256", releaseEntry["Outro SHA-256 Hash"],
+        "Intro Code",    ReadFileOnHashMatch(system["Directories"]["Spreadsheet Operations Template"] . "Spreadsheet Operations Template (v" . version . ", " . releaseDate . ") Intro.vba", releaseEntry["Intro SHA-256 Hash"]),
+        "Outro Code",    ReadFileOnHashMatch(system["Directories"]["Spreadsheet Operations Template"] . "Spreadsheet Operations Template (v" . version . ", " . releaseDate . ") Outro.vba", releaseEntry["Outro SHA-256 Hash"])
+    )
 
     LogOperationCompleted(operationTrace)
     return spreadsheetOperationsTemplate
@@ -479,7 +470,7 @@ PerformMouseDragBetweenCoordinates(startCoordinatePair, endCoordinatePair, mouse
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         mouseActionWhitelist := Format('"{1}", "{2}"', "Left", "Right")
         RegisterMethod("startCoordinatePair As String [Constraint: Coordinate Pair], endCoordinatePair As String [Constraint: Coordinate Pair], mouseButton As String [Whitelist: " . mouseActionWhitelist . "], modifierKeys As String [Optional]",
-            A_ThisFunc, A_LineFile, A_LineNumber + 2, Map())
+            methodName, A_LineFile, A_LineNumber + 2, Map())
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [startCoordinatePair, endCoordinatePair, mouseButton, modifierKeys], "Perform Mouse Drag Between Coordinates")
     overlayValue   := "Perform Mouse Drag Between Coordinates (" . mouseButton . ", " . startCoordinatePair . " to " . endCoordinatePair . ")"
@@ -533,7 +524,6 @@ PerformMouseDragBetweenCoordinates(startCoordinatePair, endCoordinatePair, mouse
                 default:
                     LogOperationFailed(operationTrace, A_LineNumber, "Unsupported modifier: " . rawToken)
             }
-
 
             if !seenModifierMap.Has(canonical) {
                 normalizedModifierList.Push(canonical)
@@ -633,7 +623,7 @@ ParseDeclaration(declaration) {
     contract   := declarationMatch[2]
     library    := declarationMatch[3]
     lineNumber := declarationMatch[4] + 0
-    signature  := methodName "(" contract ")"
+    signature  := methodName . "(" . contract . ")"
 
     parameters         := ""
     dataTypes          := ""
@@ -866,12 +856,18 @@ ValidateDataUsingConstraint(dataValue, dataType, constraint := "") {
                         if dataValue < 1 || dataValue > 31 {
                             return constraint . " is invalid (must be between 1 and 31)."
                         }
+                    case "File Time":
+                        if dataValue < 0 {
+                            return constraint . " is invalid (under the value 0, i.e. 1601-01-01 00:00:00)."
+                        } else if dataValue > 2650467743999999990 {
+                            return constraint . " is invalid (over the value 2650467743999999990, i.e. 9999-12-31 23:59:59.999999)."
+                        }
                     case "Hour":
                         if dataValue < 0 || dataValue > 23 {
                             return constraint . " is invalid (must be between 0 and 23)."
                         }
                     case "Integer UTC Timestamp":
-                        if (dataValue >= 16010101000000 && dataValue <= 99991231235959 || dataValue >= 16010101000000000 && dataValue <= 99991231235959999) {
+                        if dataValue >= 16010101000000 && dataValue <= 99991231235959 || dataValue >= 16010101000000000 && dataValue <= 99991231235959999 {
                             ; Allowed with 14 digits (excluding milliseconds) or 17 digits (including milliseconds).
                         } else if dataValue < 16010101000000 {
                             return constraint . " is invalid (under the value 16010101000000, i.e. 1601-01-01 00:00:00)."
@@ -1580,7 +1576,7 @@ CombineExcelCode(mainCode, spreadsheetOperationsTemplate, excelApplication) {
     }
 
     if InStr(mainCode, "Sub Startup()" . newLine . "End Sub") {
-        if (SubStr(telemetryVba, -StrLen(newLine)) = newLine) {
+        if SubStr(telemetryVba, -StrLen(newLine)) = newLine {
             telemetryVba := SubStr(telemetryVba, 1, -StrLen(newLine))
         }
     }
@@ -1638,7 +1634,7 @@ ComputeMouseMoveSpeed(startCoordinatePair, endCoordinatePair) {
     } else if movementDistancePixels >= farDistanceThresholdPixels {
         computedMouseMoveSpeed := farSpeed
     } else {
-        ratio := (movementDistancePixels - nearDistanceThresholdPixels)  / (farDistanceThresholdPixels - nearDistanceThresholdPixels)
+        ratio := (movementDistancePixels - nearDistanceThresholdPixels) / (farDistanceThresholdPixels - nearDistanceThresholdPixels)
         ratio := ratio ** 1.5
         computedMouseMoveSpeed := Round(nearSpeed + (farSpeed - nearSpeed) * ratio)
     }
@@ -1677,19 +1673,20 @@ ConvertArrayToLineSeparatedString(sourceArray) {
 }
 
 ConvertHexStringToBase64(hexString, removePadding := true) {
-    queryPerformanceCounterPre  := 0
-    systemTimestamp             := 0
-    queryPerformanceCounterPost := 0
+    static timingBuffer     := Buffer(24, 0)
+    static qpcPrePointer    := timingBuffer.Ptr
+    static timestampPointer := timingBuffer.Ptr + 8
+    static qpcPostPointer   := timingBuffer.Ptr + 16
 
-    DllCall("QueryPerformanceCounter", "Int64*", &queryPerformanceCounterPre)
-    DllCall("GetSystemTimePreciseAsFileTime", "Int64*", &systemTimestamp)
-    DllCall("QueryPerformanceCounter", "Int64*", &queryPerformanceCounterPost)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPrePointer)
+    DllCall("GetSystemTimePreciseAsFileTime", "Ptr", timestampPointer)
+    DllCall("QueryPerformanceCounter", "Ptr", qpcPostPointer)
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         RegisterMethod("hexString As String [Constraint: Hexadecimal String], removePadding As Integer [Optional: true] [Constraint: Boolean]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, queryPerformanceCounterPre, systemTimestamp, queryPerformanceCounterPost, [hexString, removePadding])
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [hexString, removePadding])
 
     static crypt32ModuleHandle        := DllCall("Kernel32\LoadLibraryW", "Str", "Crypt32.dll", "Ptr")
     static cryptStringToBinaryPointer := DllCall("Kernel32\GetProcAddress", "Ptr", crypt32ModuleHandle, "AStr", "CryptStringToBinaryW", "Ptr")
@@ -1817,7 +1814,7 @@ ExtractRowMapFromArrayOfMapsForKeyValueMatch(arrayOfMaps, keyName, conditionValu
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("arrayOfMaps As Array, headerName As String, conditionValue As Variant", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("arrayOfMaps As Array [Constraint: Map Element], keyName As String, conditionValue As Variant", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [arrayOfMaps, keyName, conditionValue])
 
@@ -1852,7 +1849,7 @@ ExtractValuesFromArrayDimension(array, dimension) {
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("array As Array, dimension As Integer", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("array As Array [Constraint: Array Element], dimension As Integer", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [array, dimension])
 
@@ -1978,8 +1975,14 @@ GetBase64FromFile(filePath) {
     static cryptStringNoCrLfFlag := 0x40000000
     static base64EncodingFlags   := cryptStringBase64Flag | cryptStringNoCrLfFlag
 
-    fileContentBuffer := FileRead(filePath, "RAW")
-    fileByteCount     := fileContentBuffer.Size
+    fileContentBuffer := unset
+    try {
+        fileContentBuffer := FileRead(filePath, "RAW")
+    } catch as fileReadError {
+        LogOperationFailed(operationTrace, fileReadError.Line, fileReadError.Message)
+    }
+
+    fileByteCount := fileContentBuffer.Size
 
     if fileByteCount == 0 {
         emptyBase64Output := ""
@@ -3130,7 +3133,7 @@ GetBios() {
                         nextPointer := currentStructurePointer + structureLength
                         while nextPointer < smbiosEndPointer {
                             if NumGet(nextPointer, 0, "UChar") = 0 {
-                                if nextPointer + 1 <= smbiosEndPointer && NumGet(nextPointer + 1, 0, "UChar") = 0 {
+                                if nextPointer + 1 < smbiosEndPointer && NumGet(nextPointer + 1, 0, "UChar") = 0 {
                                     nextPointer += 2
                                     break
                                 }
@@ -3276,9 +3279,9 @@ GetDiskModel(driveLetter) {
 
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
-        RegisterMethod("", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("driveLetter As String [Constraint: Drive Letter]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
-    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"))
+    operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [driveLetter])
 
     diskModel := "Unknown Disk"
 
@@ -3668,7 +3671,7 @@ GetSystemAndSessionUptime(qpcMidpointTimestamp, utcTimestampInteger) {
 
                     sessionStartupTime := DateAdd(sessionLocalTime, -utcOffsetMinutes, "Minutes")
                 } else {
-                    LogOperationFailed(operationTrace, A_LineNumber, "Failed to parse logon session date and time to UTC. Raw Timestamp: " . rawSessionTimestamp . ".")
+                    LogOperationFailed(operationTrace, A_LineNumber, "Failed to parse logon session date and time to UTC. Raw Timestamp: " . rawSessionTimestamp)
                 }
 
                 break
@@ -3679,7 +3682,7 @@ GetSystemAndSessionUptime(qpcMidpointTimestamp, utcTimestampInteger) {
     }
 
     if sessionStartupTime = "" {
-        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve a valid logon session start time for LogonId: " . authenticationId . ".")
+        LogOperationFailed(operationTrace, A_LineNumber, "Failed to retrieve a valid logon session start time for LogonId: " . authenticationId)
     }
 
     computerUptimeInSecondsExact := qpcMidpointTimestamp / system["Environment"]["QPC Frequency"]
@@ -4198,6 +4201,7 @@ GetTimeoutBeforeLockInSeconds() {
     effectiveTimeout := 0
 
     inactivityTimeout := RegRead("HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "InactivityTimeoutSecs", 0)
+    inactivityTimeout := IsInteger(inactivityTimeout) ? (inactivityTimeout + 0) : 0
 
     if inactivityTimeout > 0 {
         effectiveTimeout := inactivityTimeout
@@ -4209,6 +4213,7 @@ GetTimeoutBeforeLockInSeconds() {
     ] {
         if RegRead(registryKey, "ScreenSaveActive", 0) = 1 && RegRead(registryKey, "ScreenSaverIsSecure", 0) = 1 {
             screenSaverTimeout := RegRead(registryKey, "ScreenSaveTimeOut", 0)
+            screenSaverTimeout := IsInteger(screenSaverTimeout) ? (screenSaverTimeout + 0) : 0
 
             if screenSaverTimeout > 0 {
                 if effectiveTimeout = 0 || screenSaverTimeout < effectiveTimeout {
@@ -4319,7 +4324,6 @@ GetTimeZone() {
 
     return timeZone
 }
-
 
 GetWindowsInstallationMetadata() {
     static timingBuffer     := Buffer(24, 0)

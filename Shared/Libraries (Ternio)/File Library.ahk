@@ -62,7 +62,7 @@ CombineCsvFilesFromPaths(paths, savePath, encoding, mode) {
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         encodingWhitelist := Format('"{1}", "{2}", "{3}"', "UTF-8", "UTF-8-BOM", "UTF-16 LE BOM")
         modeWhitelist := Format('"{1}", "{2}", "{3}", "{4}"', "Append", "Append Break", "Create", "Overwrite")
-        RegisterMethod("paths As Array, savePath As String [Constraint: Valid Path], encoding As String [Whitelist: " . encodingWhitelist . "], mode as String [Whitelist: " . modeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
+        RegisterMethod("paths As Array [Constraint: String Element], savePath As String [Constraint: Valid Path], encoding As String [Whitelist: " . encodingWhitelist . "], mode As String [Whitelist: " . modeWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map())
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [paths, savePath, encoding, mode], "Combine CSV Files from Paths")
     operationTrace := LogOperationStart(operationTrace)
@@ -132,7 +132,7 @@ CopyFileToTarget(filePath, targetDirectory, findValue := "", replaceValue := "")
     sourceFilename := GetPathComponents(filePath)["Filename"]
 
     if (findValue = "" && replaceValue != "") || (findValue != "" && replaceValue = "") {
-        LogOperationFailed(operationTrace, A_LineNumber, "Invalid find/replace combo.")
+        LogOperationFailed(operationTrace, A_LineNumber, "Both findValue and replaceValue must be provided together, or both omitted.")
     }
 
     targetPath := targetDirectory . sourceFilename
@@ -147,6 +147,8 @@ CopyFileToTarget(filePath, targetDirectory, findValue := "", replaceValue := "")
 
     try {
         FileCopy(filePath, targetPath)
+    } catch as copyError {
+        LogOperationFailed(operationTrace, copyError.Line, copyError.Message)
     }
 
     if !FileExist(targetPath) {
@@ -364,6 +366,13 @@ WriteBase64IntoFileWithHash(base64Text, filePath, expectedHash) {
         LogOperationFailed(operationTrace, A_LineNumber, "Failed to write decoded Base64 payload. [Kernel32\WriteFile, Expected: " . decodedByteCount . ", Written: " . bytesWritten . ", System Error Code: " . writeError . "]")
     }
 
+    writtenHash := GetFileHash(temporaryFilePath, "SHA-256")
+    if writtenHash != expectedHash {
+        DllCall("Kernel32\DeleteFileW", "Str", temporaryFilePath)
+
+        LogOperationFailed(operationTrace, A_LineNumber, "Written file hash does not match expected hash. Got " . writtenHash . ".")
+    }
+
     moveSucceeded := DllCall("Kernel32\MoveFileExW", "Str", temporaryFilePath, "Str", filePath, "UInt", 0x1, "Int")
     if !moveSucceeded {
         moveError := A_LastError
@@ -389,11 +398,11 @@ WriteTextToFile(text, filePath, encoding, mode) {
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         encodingWhitelist := Format('"{1}", "{2}", "{3}"', "UTF-8", "UTF-8-BOM", "UTF-16 LE BOM")
         modeWhitelist := Format('"{1}", "{2}", "{3}", "{4}"', "Append", "Append Break", "Create", "Overwrite")
-        RegisterMethod("text As String [Optional], filePath As String [Constraint: Valid Path], encoding As String [Whitelist: " . encodingWhitelist . "], mode as String [Whitelist: " . modeWhitelist . "]",
+        RegisterMethod("text As String [Optional], filePath As String [Constraint: Valid Path], encoding As String [Whitelist: " . encodingWhitelist . "], mode As String [Whitelist: " . modeWhitelist . "]",
             methodName, A_LineFile, A_LineNumber + 2, Map())
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [text, filePath, encoding, mode], "Write Text to File")
-    overlayValue   := "Write Text to File" . " (" . filePath . ") with Mode: " . mode
+    overlayValue   := "Write Text to File (" . filePath . ") with Mode: " . mode
     operationTrace := LogOperationStart(operationTrace, overlayValue)
 
     newLine := system["Constants"]["New Line"]
@@ -501,7 +510,7 @@ GetFileHash(filePath, algorithm) {
     static methodName := A_ThisFunc
     if !(methodRegistry.Has(methodName) && methodRegistry[methodName].Has("Registered")) {
         algorithmWhitelist := Format('"{1}", "{2}", "{3}"', "SHA-256", "SHA-384", "SHA-512")
-        RegisterMethod("filePath as String [Constraint: Path], algorithm As String [Whitelist: " . algorithmWhitelist . "]", methodName, A_LineFile, A_LineNumber + 2, Map(
+        RegisterMethod("filePath As String [Constraint: Path], algorithm As String [Whitelist: " . algorithmWhitelist . "]", methodName, A_LineFile, A_LineNumber + 4, Map(
             "Use Uppercase for File Hash", Map("Default", 0, "Floor", 0, "Ceiling", 1)
         ))
     }
@@ -718,14 +727,6 @@ ParseDelimitedRowsToArrayOfMaps(content, delimiter := "|", expectedHeader := "")
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [content, delimiter, expectedHeader])
 
-    if delimiter = "" {
-        LogOperationFailed(operationTrace, A_LineNumber, "Delimiter cannot be empty, use a dummy character which won't exist.")
-    }
-
-    if content = "" {
-        LogOperationFailed(operationTrace, A_LineNumber, "File is empty.")
-    }
-
     allLines := StrSplit(content, "`n", "`r")
 
     if allLines[1] = "" {
@@ -748,7 +749,7 @@ ParseDelimitedRowsToArrayOfMaps(content, delimiter := "|", expectedHeader := "")
             }
 
             if A_Index > expectedHeaders.Length {
-                LogOperationFailed(operationTrace, A_LineNumber, "Unexpected extra header column #" . A_Index . ": " . '"' . headerNames[A_Index] . '"' . ".")
+                LogOperationFailed(operationTrace, A_LineNumber, "Unexpected extra header column #" . A_Index . ": " . '"' . headerNames[A_Index] . '"')
             }
 
             if headerNames[A_Index] !== expectedHeaders[A_Index] {
@@ -796,7 +797,13 @@ ReadFile(filePath) {
     }
     operationTrace := BuildOperationTrace(methodName, NumGet(qpcPrePointer, "Int64"), NumGet(timestampPointer, "Int64"), NumGet(qpcPostPointer, "Int64"), [filePath])
 
-    fileBuffer      := FileRead(filePath, "RAW")
+    fileBuffer := unset
+    try {
+        fileBuffer := FileRead(filePath, "RAW")
+    } catch as fileReadError {
+        LogOperationFailed(operationTrace, fileReadError.Line, fileReadError.Message)
+    }
+
     fileSizeInBytes := fileBuffer.Size
     if fileSizeInBytes = 0 {
         return ""
@@ -894,7 +901,7 @@ SearchForUniqueFileInDirectory(filename, directoryPath, filenameExtension := "")
         filePath := filesInDirectory[index]
         SplitPath(filePath, , , &loopFileExtension, &nameWithoutExtension)
 
-        if ((filenameExtension != "" && loopFileExtension != filenameExtension) || !InStr(nameWithoutExtension, filename)) {
+        if (filenameExtension != "" && loopFileExtension != filenameExtension) || !InStr(nameWithoutExtension, filename) {
             filesInDirectory.RemoveAt(index)
         }
 
@@ -903,7 +910,7 @@ SearchForUniqueFileInDirectory(filename, directoryPath, filenameExtension := "")
 
     if filesInDirectory.Length = 0 {
         return ""
-    } else if filesInDirectory.Length = 1  {
+    } else if filesInDirectory.Length = 1 {
         return filesInDirectory[1]
     } else {
         LogOperationFailed(operationTrace, A_LineNumber, "Too many files match the filename in the directory.")
