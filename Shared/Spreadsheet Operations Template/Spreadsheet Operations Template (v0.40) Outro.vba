@@ -2,7 +2,7 @@
 ' Alteration   '
 ' ************ '
 
-Sub ApplyFormulaToCellOnWorksheet(ByVal formulaToApply As String, ByVal useLocalFormula As Boolean, ByVal cellColumnLetter As String, ByVal cellRowNumber As Long, ByVal worksheetName As String)
+Sub ApplyFormulaToCellOnWorksheet(ByVal formulaToApply As String, ByVal useLocalFormula As Boolean, ByVal cellColumnLetter As String, ByVal cellRowNumber As Long, ByVal worksheetName As String, Optional ByVal cellStyle As String)
     Dim qpcReading As LongLong: Call QueryPerformanceCounter(qpcReading)
     Const methodName As String = "ApplyFormulaToCellOnWorksheet"
     Dim isRegistered As Boolean
@@ -10,16 +10,18 @@ Sub ApplyFormulaToCellOnWorksheet(ByVal formulaToApply As String, ByVal useLocal
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
-        Call RegisterMethod("ByVal formulaToApply As String, ByVal useLocalFormula As Boolean, ByVal cellColumnLetter As String, ByVal cellRowNumber As Long, ByVal worksheetName As String", methodName, "Alteration")
+        Call RegisterMethod("ByVal formulaToApply As String, ByVal useLocalFormula As Boolean, ByVal cellColumnLetter As String, ByVal cellRowNumber As Long, ByVal worksheetName As String, Optional ByVal cellStyle As String", methodName, "Alteration")
 
         Call ConfigureMethodSetting(methodName, "Keep Formula Active", 0, 0, 1)
     End If
 
     Dim validation As String
+    Call ValidateColumnLetter(cellColumnLetter, "cellColumnLetter", validation)
     Call ValidateNumeric(Array(cellRowNumber), "Long", Array(CLng(1)), Array(maximumNumberOfRowsInWorksheet), "cellRowNumber", validation)
     Call ValidateWorksheet(worksheetName, "worksheetName", validation)
+    If cellStyle <> "" Then Call ValidateCellStyle(cellStyle, "cellStyle", validation)
 
-    Call LogStart(methodName, qpcReading, operationTrace, """" & formulaToApply & """" & ", " & IIf(useLocalFormula, "TRUE", "FALSE") & ", " & """" & cellColumnLetter & """" & ", " & cellRowNumber & ", " & """" & worksheetName & """", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & formulaToApply & """" & ", " & IIf(useLocalFormula, "TRUE", "FALSE") & ", " & """" & cellColumnLetter & """" & ", " & cellRowNumber & ", " & """" & worksheetName & """" & ", " & """" & cellStyle & """", validation)
 
     Dim settings As Object
     Dim worksheet As Worksheet
@@ -38,7 +40,7 @@ Sub ApplyFormulaToCellOnWorksheet(ByVal formulaToApply As String, ByVal useLocal
     cellRange.Style = "Formula"
 
     On Error GoTo ApplyFormulaToCellOnWorksheetError
-    If useLocalFormula Then
+    If useLocalFormula = True Then
         cellRange.FormulaLocal = formulaToApply
     Else
         cellRange.Formula = formulaToApply
@@ -51,6 +53,14 @@ Sub ApplyFormulaToCellOnWorksheet(ByVal formulaToApply As String, ByVal useLocal
 
     If settings("Keep Formula Active")("Value") = False Then
         cellRange.Value = cellRange.Value
+    End If
+
+    If cellStyle <> "" Then
+        If CellStyleExists(cellStyle) = False And cellStyles.Exists(cellStyle) = True Then
+            cellStyle = cellStyles(cellStyle)
+        End If
+
+        cellRange.Style = cellStyle
     End If
 
     Call LogCompleted(operationTrace)
@@ -100,7 +110,7 @@ Sub ApplyFormulaToColumnOnWorksheet(ByVal formulaToApply As String, ByVal useLoc
     columnDataRange.Style = "Formula"
 
     On Error GoTo ApplyFormulaToColumnOnWorksheetError
-    If useLocalFormula Then
+    If useLocalFormula = True Then
         columnDataRange.FormulaLocal = formulaToApply
     Else
         columnDataRange.Formula = formulaToApply
@@ -130,7 +140,7 @@ Sub FindAndReplaceInColumnOnWorksheet(ByVal findValue As String, ByVal replaceVa
     Dim columnNames As Variant
     Dim columnNamesHasMultipleValues As Boolean
 
-    If Len(columnName) <> 0 And InStr(columnName, "|") Then
+    If Len(columnName) <> 0 And InStr(1, columnName, delimiter, vbBinaryCompare) > 0 Then
         columnNames = ParseMethodArgumentsIntoValues(columnName)
         If LBound(columnNames) < UBound(columnNames) Then columnNamesHasMultipleValues = True
     End If
@@ -160,7 +170,7 @@ Sub FindAndReplaceInColumnOnWorksheet(ByVal findValue As String, ByVal replaceVa
         Call RegisterMethod("ByVal findValue As String, ByVal replaceValue As String, ByVal columnName As String, ByVal worksheetName As String, Optional ByVal exactMatch As Boolean", methodName, "Alteration")
     End If
 
-    If Len(columnName) >= 3 And InStr(columnName, "|") And Left$(columnName, 1) = """" And Right$(columnName, 1) = """" Then
+    If Len(columnName) >= 3 And InStr(1, columnName, delimiter, vbBinaryCompare) > 0 And Left$(columnName, 1) = """" And Right$(columnName, 1) = """" Then
         columnName = Mid$(columnName, 2, Len(columnName) - 2)
     End If
 
@@ -198,7 +208,7 @@ Sub MoveColumnBesideColumnOnWorksheet(ByVal sourceColumnName As String, ByVal si
     Dim sourceColumnNames As Variant
     Dim sourceColumnNamesHasMultipleValues As Boolean
 
-    If Len(sourceColumnName) <> 0 And InStr(sourceColumnName, "|") Then
+    If Len(sourceColumnName) <> 0 And InStr(1, sourceColumnName, delimiter, vbBinaryCompare) > 0 Then
         sourceColumnNames = ParseMethodArgumentsIntoValues(sourceColumnName)
         If LBound(sourceColumnNames) < UBound(sourceColumnNames) Then sourceColumnNamesHasMultipleValues = True
     End If
@@ -228,7 +238,7 @@ Sub MoveColumnBesideColumnOnWorksheet(ByVal sourceColumnName As String, ByVal si
         Call RegisterMethod("ByVal sourceColumnName As String, ByVal sideToInsertOn As String, ByVal anchorColumnName As String, ByVal worksheetName As String", methodName, "Alteration")
     End If
 
-    If Len(sourceColumnName) >= 3 And InStr(sourceColumnName, "|") And Left$(sourceColumnName, 1) = """" And Right$(sourceColumnName, 1) = """" Then
+    If Len(sourceColumnName) >= 3 And InStr(1, sourceColumnName, delimiter, vbBinaryCompare) > 0 And Left$(sourceColumnName, 1) = """" And Right$(sourceColumnName, 1) = """" Then
         sourceColumnName = Mid$(sourceColumnName, 2, Len(sourceColumnName) - 2)
     End If
 
@@ -322,7 +332,7 @@ Sub MoveWorksheetToEnd(ByVal worksheetName As String) ' Repeat Support: workshee
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
 
-    If Len(worksheetName) <> 0 And InStr(worksheetName, "|") Then
+    If Len(worksheetName) <> 0 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 Then
         worksheetNames = ParseMethodArgumentsIntoValues(worksheetName)
         If LBound(worksheetNames) < UBound(worksheetNames) Then worksheetNamesHasMultipleValues = True
     End If
@@ -352,7 +362,7 @@ Sub MoveWorksheetToEnd(ByVal worksheetName As String) ' Repeat Support: workshee
         Call RegisterMethod("ByVal worksheetName As String", methodName, "Alteration")
     End If
 
-    If Len(worksheetName) >= 3 And InStr(worksheetName, "|") And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
+    If Len(worksheetName) >= 3 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
         worksheetName = Mid$(worksheetName, 2, Len(worksheetName) - 2)
     End If
 
@@ -471,7 +481,7 @@ Sub SetVisibilityOfWorksheet(ByVal visibilityState As String, ByVal worksheetNam
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
 
-    If Len(worksheetName) <> 0 And InStr(worksheetName, "|") Then
+    If Len(worksheetName) <> 0 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 Then
         worksheetNames = ParseMethodArgumentsIntoValues(worksheetName)
         If LBound(worksheetNames) < UBound(worksheetNames) Then worksheetNamesHasMultipleValues = True
     End If
@@ -501,7 +511,7 @@ Sub SetVisibilityOfWorksheet(ByVal visibilityState As String, ByVal worksheetNam
         Call RegisterMethod("ByVal visibilityState As String, ByVal worksheetName As String", methodName, "Alteration")
     End If
 
-    If Len(worksheetName) >= 3 And InStr(worksheetName, "|") And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
+    If Len(worksheetName) >= 3 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
         worksheetName = Mid$(worksheetName, 2, Len(worksheetName) - 2)
     End If
 
@@ -565,7 +575,7 @@ Sub SetWidthOnColumnOnWorksheet(ByVal columnWidth As Double, ByVal columnName As
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
 
-    If Len(worksheetName) <> 0 And InStr(worksheetName, "|") Then
+    If Len(worksheetName) <> 0 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 Then
         worksheetNames = ParseMethodArgumentsIntoValues(worksheetName)
         If LBound(worksheetNames) < UBound(worksheetNames) Then worksheetNamesHasMultipleValues = True
     End If
@@ -595,7 +605,7 @@ Sub SetWidthOnColumnOnWorksheet(ByVal columnWidth As Double, ByVal columnName As
         Call RegisterMethod("ByVal columnWidth As Double, ByVal columnName As String, ByVal worksheetName As String", methodName, "Alteration")
     End If
 
-    If Len(worksheetName) >= 3 And InStr(worksheetName, "|") And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
+    If Len(worksheetName) >= 3 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
         worksheetName = Mid$(worksheetName, 2, Len(worksheetName) - 2)
     End If
 
@@ -632,12 +642,12 @@ Sub SortColumnByOrderOnWorksheet(ByVal columnName As String, ByVal sortOrder As 
     Dim columnNamesHasMultipleValues As Boolean
     Dim worksheetNamesHasMultipleValues As Boolean
 
-    If Len(columnName) <> 0 And InStr(columnName, "|") Then
+    If Len(columnName) <> 0 And InStr(1, columnName, delimiter, vbBinaryCompare) > 0 Then
         columnNames = ParseMethodArgumentsIntoValues(columnName)
         If LBound(columnNames) < UBound(columnNames) Then columnNamesHasMultipleValues = True
     End If
 
-    If Len(worksheetName) <> 0 And InStr(worksheetName, "|") Then
+    If Len(worksheetName) <> 0 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 Then
         worksheetNames = ParseMethodArgumentsIntoValues(worksheetName)
         If LBound(worksheetNames) < UBound(worksheetNames) Then worksheetNamesHasMultipleValues = True
     End If
@@ -685,11 +695,11 @@ Sub SortColumnByOrderOnWorksheet(ByVal columnName As String, ByVal sortOrder As 
         Call RegisterMethod("ByVal columnName As String, ByVal sortOrder As String, ByVal worksheetName As String", methodName, "Alteration")
     End If
 
-    If Len(columnName) >= 3 And InStr(columnName, "|") And Left$(columnName, 1) = """" And Right$(columnName, 1) = """" Then
+    If Len(columnName) >= 3 And InStr(1, columnName, delimiter, vbBinaryCompare) > 0 And Left$(columnName, 1) = """" And Right$(columnName, 1) = """" Then
         columnName = Mid$(columnName, 2, Len(columnName) - 2)
     End If
 
-    If Len(worksheetName) >= 3 And InStr(worksheetName, "|") And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
+    If Len(worksheetName) >= 3 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
         worksheetName = Mid$(worksheetName, 2, Len(worksheetName) - 2)
     End If
 
@@ -733,7 +743,7 @@ Sub SplitDelimitedTextOnWorksheet(ByVal columnDelimiter As String, ByVal workshe
 
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
-        Call RegisterMethod("ByVal columnDelimiter As String, ByVal worksheetName As String, Context columnsAfterSplit As Integer", methodName, "Alteration")
+        Call RegisterMethod("ByVal columnDelimiter As String, ByVal worksheetName As String, Context columnsAfterSplit As Long", methodName, "Alteration")
     End If
 
     Dim validation As String
@@ -945,7 +955,7 @@ Sub SplitDelimitedTextOnWorksheet(ByVal columnDelimiter As String, ByVal workshe
     On Error GoTo 0
 
     Dim lastUsedColumnLetter As String
-    Dim lastUsedColumnNumber As Integer
+    Dim lastUsedColumnNumber As Long
     Dim logArgumentsCell As Range
     Dim logArgumentsCellValue As String
 
@@ -979,12 +989,12 @@ Sub AddColumnOnWorksheet(ByVal columnName As String, ByVal columnWidth As Double
     Dim columnNamesHasMultipleValues As Boolean
     Dim worksheetNamesHasMultipleValues As Boolean
 
-    If Len(columnName) <> 0 And InStr(columnName, "|") Then
+    If Len(columnName) <> 0 And InStr(1, columnName, delimiter, vbBinaryCompare) > 0 Then
         columnNames = ParseMethodArgumentsIntoValues(columnName)
         If LBound(columnNames) < UBound(columnNames) Then columnNamesHasMultipleValues = True
     End If
 
-    If Len(worksheetName) <> 0 And InStr(worksheetName, "|") Then
+    If Len(worksheetName) <> 0 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 Then
         worksheetNames = ParseMethodArgumentsIntoValues(worksheetName)
         If LBound(worksheetNames) < UBound(worksheetNames) Then worksheetNamesHasMultipleValues = True
     End If
@@ -1032,11 +1042,11 @@ Sub AddColumnOnWorksheet(ByVal columnName As String, ByVal columnWidth As Double
         Call RegisterMethod("ByVal columnName As String, ByVal columnWidth As Double, ByVal worksheetName As String", methodName, "Conjuration")
     End If
 
-    If Len(columnName) >= 3 And InStr(columnName, "|") And Left$(columnName, 1) = """" And Right$(columnName, 1) = """" Then
+    If Len(columnName) >= 3 And InStr(1, columnName, delimiter, vbBinaryCompare) > 0 And Left$(columnName, 1) = """" And Right$(columnName, 1) = """" Then
         columnName = Mid$(columnName, 2, Len(columnName) - 2)
     End If
 
-    If Len(worksheetName) >= 3 And InStr(worksheetName, "|") And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
+    If Len(worksheetName) >= 3 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
         worksheetName = Mid$(worksheetName, 2, Len(worksheetName) - 2)
     End If
 
@@ -1128,7 +1138,7 @@ Sub CreateWorksheet(ByVal worksheetName As String, Optional ByVal insertAfterWor
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
 
-    If Len(worksheetName) <> 0 And InStr(worksheetName, "|") Then
+    If Len(worksheetName) <> 0 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 Then
         worksheetNames = ParseMethodArgumentsIntoValues(worksheetName)
         If LBound(worksheetNames) < UBound(worksheetNames) Then worksheetNamesHasMultipleValues = True
     End If
@@ -1158,7 +1168,7 @@ Sub CreateWorksheet(ByVal worksheetName As String, Optional ByVal insertAfterWor
         Call RegisterMethod("ByVal worksheetName As String, Optional ByVal insertAfterWorksheetName As String", methodName, "Conjuration")
     End If
 
-    If Len(worksheetName) >= 3 And InStr(worksheetName, "|") And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
+    If Len(worksheetName) >= 3 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
         worksheetName = Mid$(worksheetName, 2, Len(worksheetName) - 2)
     End If
 
@@ -1202,7 +1212,7 @@ Sub ImportTextFileOntoNewWorksheet(ByVal filePath As String, ByVal worksheetName
     Call ValidateWorksheet(worksheetName, "worksheetName", validation, True)
     Call ValidateRequiredText(characterEncoding, "characterEncoding", validation)
 
-    Call LogStart(methodName, qpcReading, operationTrace, """" & filePath & """" & " ," & """" & worksheetName & """" & ", " & """" & characterEncoding & """" & ", 0", validation)
+    Call LogStart(methodName, qpcReading, operationTrace, """" & filePath & """" & ", " & """" & worksheetName & """" & ", " & """" & characterEncoding & """" & ", 0", validation)
 
     Dim fileStream As Object
     Dim fileText As String
@@ -1282,7 +1292,7 @@ Sub ImportWorksheetFromWorkbook(ByVal worksheetName As String, ByRef workbook As
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
 
-    If Len(worksheetName) <> 0 And InStr(worksheetName, "|") Then
+    If Len(worksheetName) <> 0 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 Then
         worksheetNames = ParseMethodArgumentsIntoValues(worksheetName)
         If LBound(worksheetNames) < UBound(worksheetNames) Then worksheetNamesHasMultipleValues = True
     End If
@@ -1312,23 +1322,16 @@ Sub ImportWorksheetFromWorkbook(ByVal worksheetName As String, ByRef workbook As
         Call RegisterMethod("ByVal worksheetName As String, Withheld ByRef workbook As Workbook, ByVal workbookVariableName As String, Context numberOfColumns As Long, Context numberOfRows As Long", methodName, "Conjuration")
     End If
 
-    If Len(worksheetName) >= 3 And InStr(worksheetName, "|") And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
+    If Len(worksheetName) >= 3 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
         worksheetName = Mid$(worksheetName, 2, Len(worksheetName) - 2)
     End If
 
     Dim validation As String
     Call ValidateWorksheet(worksheetName, "worksheetName", validation, True)
+    Call ValidateWorkbook(workbook, "workbook", validation)
     Call ValidateRequiredText(workbookVariableName, "workbookVariableName", validation, 1, 255)
 
     Call LogStart(methodName, qpcReading, operationTrace, """" & worksheetName & """" & ", " & """" & workbookVariableName & """" & ", 0, 0", validation)
-
-    If workbook Is Nothing = True Then
-        Call LogFailed(operationTrace, "workbook not previously assigned, unable to proceed.")
-    End If
-
-    If TypeName(workbook) <> "Workbook" Then
-        Call LogFailed(operationTrace, "workbook is no longer a valid open workbook, unable to proceed.")
-    End If
 
     Dim worksheetEntry As Worksheet
     Dim worksheetFound As Boolean
@@ -1356,7 +1359,7 @@ Sub ImportWorksheetFromWorkbook(ByVal worksheetName As String, ByRef workbook As
 
     If worksheet.Range("A1").Value <> "" Then
         Dim lastUsedColumnLetter As String
-        Dim lastUsedColumnNumber As Integer
+        Dim lastUsedColumnNumber As Long
         Dim lastUsedRowNumber As Long
         Dim logArgumentsCell As Range
         Dim logArgumentsCellValue As String
@@ -1385,7 +1388,7 @@ Sub InsertRowOnWorksheet(ByVal rowValues As String, ByVal worksheetName As Strin
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
 
-    If Len(worksheetName) <> 0 And InStr(worksheetName, "|") Then
+    If Len(worksheetName) <> 0 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 Then
         worksheetNames = ParseMethodArgumentsIntoValues(worksheetName)
         If LBound(worksheetNames) < UBound(worksheetNames) Then worksheetNamesHasMultipleValues = True
     End If
@@ -1415,7 +1418,7 @@ Sub InsertRowOnWorksheet(ByVal rowValues As String, ByVal worksheetName As Strin
         Call RegisterMethod("ByVal rowValues As String, ByVal worksheetName As String", methodName, "Conjuration")
     End If
 
-    If Len(worksheetName) >= 3 And InStr(worksheetName, "|") And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
+    If Len(worksheetName) >= 3 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
         worksheetName = Mid$(worksheetName, 2, Len(worksheetName) - 2)
     End If
 
@@ -1443,7 +1446,7 @@ Sub InsertRowOnWorksheet(ByVal rowValues As String, ByVal worksheetName As Strin
 
     Set worksheet = mainWorkbook.Worksheets(worksheetName)
 
-    If worksheet.Range("A1").value = "" Then
+    If worksheet.Range("A1").Value = "" Then
         Call LogFailed(operationTrace, "First column doesn't have a header.")
     End If
 
@@ -1483,7 +1486,7 @@ Sub InsertRowOnWorksheet(ByVal rowValues As String, ByVal worksheetName As Strin
 
     highestUsedRowNumber = 1
     For columnIndex = 1 To columnCount
-        If IsEmpty(worksheet.Cells(maximumNumberOfRowsInWorksheet, columnIndex).value) = False Then
+        If IsEmpty(worksheet.Cells(maximumNumberOfRowsInWorksheet, columnIndex).Value) = False Then
             columnLastRowNumber = maximumNumberOfRowsInWorksheet
         Else
             columnLastRowNumber = worksheet.Cells(maximumNumberOfRowsInWorksheet, columnIndex).End(xlUp).Row
@@ -1502,7 +1505,7 @@ Sub InsertRowOnWorksheet(ByVal rowValues As String, ByVal worksheetName As Strin
 
     On Error GoTo InsertRowOnWorksheetError
     Set destinationRange = worksheet.Range(worksheet.Cells(nextEmptyRowNumber, 1), worksheet.Cells(nextEmptyRowNumber, valueCount))
-    destinationRange.value = rowOutputValues
+    destinationRange.Value = rowOutputValues
     On Error GoTo 0
 
     Call LogCompleted(operationTrace)
@@ -1524,13 +1527,10 @@ Sub OpenWorkbook(ByVal filePath As String, ByRef workbook As Workbook, ByVal wor
 
     Dim validation As String
     Call ValidateFilePath(filePath, "filePath", validation)
+    Call ValidateWorkbook(workbook, "workbook", validation, True)
     Call ValidateRequiredText(workbookVariableName, "workbookVariableName", validation, 1, 255)
 
     Call LogStart(methodName, qpcReading, operationTrace, """" & filePath & """" & ", " & """" & workbookVariableName & """" & ", 0", validation)
-
-    If workbook Is Nothing = False Then
-        Call LogFailed(operationTrace, "workbook already assigned, unable to proceed.")
-    End If
 
     Dim fileSizeInBytes As LongLong
     fileSizeInBytes = GetFileSizeInBytes(filePath)
@@ -1568,7 +1568,7 @@ Sub PopulateColumnFromWorksheetOntoWorksheet(ByVal columnNameToPopulate As Strin
     Dim columnNamesToPopulate As Variant
     Dim columnNamesToPopulateHasMultipleValues As Boolean
 
-    If Len(columnNameToPopulate) <> 0 And InStr(columnNameToPopulate, "|") Then
+    If Len(columnNameToPopulate) <> 0 And InStr(1, columnNameToPopulate, delimiter, vbBinaryCompare) > 0 Then
         columnNamesToPopulate = ParseMethodArgumentsIntoValues(columnNameToPopulate)
         If LBound(columnNamesToPopulate) < UBound(columnNamesToPopulate) Then columnNamesToPopulateHasMultipleValues = True
     End If
@@ -1598,7 +1598,7 @@ Sub PopulateColumnFromWorksheetOntoWorksheet(ByVal columnNameToPopulate As Strin
         Call RegisterMethod("ByVal columnNameToPopulate As String, ByVal fromKeyColumnName As String, ByVal fromWorksheetName As String, ByVal ontoKeyColumnName As String, ByVal ontoWorksheetName As String", methodName, "Conjuration")
     End If
 
-    If Len(columnNameToPopulate) >= 3 And InStr(columnNameToPopulate, "|") And Left$(columnNameToPopulate, 1) = """" And Right$(columnNameToPopulate, 1) = """" Then
+    If Len(columnNameToPopulate) >= 3 And InStr(1, columnNameToPopulate, delimiter, vbBinaryCompare) > 0 And Left$(columnNameToPopulate, 1) = """" And Right$(columnNameToPopulate, 1) = """" Then
         columnNameToPopulate = Mid$(columnNameToPopulate, 2, Len(columnNameToPopulate) - 2)
     End If
 
@@ -1821,17 +1821,10 @@ Sub CloseWorkbook(ByRef workbook As Workbook, ByVal workbookVariableName As Stri
     End If
 
     Dim validation As String
+    Call ValidateWorkbook(workbook, "workbook", validation)
     Call ValidateRequiredText(workbookVariableName, "workbookVariableName", validation, 1, 255)
 
     Call LogStart(methodName, qpcReading, operationTrace, """" & workbookVariableName & """", validation)
-
-    If workbook Is Nothing = True Then
-        Call LogFailed(operationTrace, "workbook not previously assigned, unable to proceed.")
-    End If
-
-    If TypeName(workbook) <> "Workbook" Then
-        Call LogFailed(operationTrace, "workbook is no longer a valid open workbook, unable to proceed.")
-    End If
 
     On Error GoTo CloseWorkbookError
     If StrComp(workbook.Name, "PERSONAL.XLSB", vbTextCompare) = 0 Then
@@ -1858,7 +1851,7 @@ Sub DeleteCellStyle(ByVal cellStyleName As String) ' Repeat Support: cellStyleNa
     Dim cellStyleNames As Variant
     Dim cellStyleNamesHasMultipleValues As Boolean
 
-    If Len(cellStyleName) <> 0 And InStr(cellStyleName, "|") Then
+    If Len(cellStyleName) <> 0 And InStr(1, cellStyleName, delimiter, vbBinaryCompare) > 0 Then
         cellStyleNames = ParseMethodArgumentsIntoValues(cellStyleName)
         If LBound(cellStyleNames) < UBound(cellStyleNames) Then cellStyleNamesHasMultipleValues = True
     End If
@@ -1888,7 +1881,7 @@ Sub DeleteCellStyle(ByVal cellStyleName As String) ' Repeat Support: cellStyleNa
         Call RegisterMethod("ByVal cellStyleName As String, Context regionalizedCellStyleName As String", methodName, "Destruction")
     End If
 
-    If Len(cellStyleName) >= 3 And InStr(cellStyleName, "|") And Left$(cellStyleName, 1) = """" And Right$(cellStyleName, 1) = """" Then
+    If Len(cellStyleName) >= 3 And InStr(1, cellStyleName, delimiter, vbBinaryCompare) > 0 And Left$(cellStyleName, 1) = """" And Right$(cellStyleName, 1) = """" Then
         cellStyleName = Mid$(cellStyleName, 2, Len(cellStyleName) - 2)
     End If
 
@@ -1916,14 +1909,14 @@ Sub DeleteCellStyle(ByVal cellStyleName As String) ' Repeat Support: cellStyleNa
     End If
     On Error GoTo 0
 
-    If targetCellStyle Is Nothing Or Right$(cellStyleNameToDelete, 1) = " " Then
+    If targetCellStyle Is Nothing = True Or Right$(cellStyleNameToDelete, 1) = " " Then
         Call LogSkipped(operationTrace)
 
         Exit Sub
     End If
 
     If cellStyleNameToDelete = "Normal" Or cellStyleNameToDelete = cellStyles("Normal") Then
-        Call LogFailed(operationTrace, "The cell style """"Normal"""" is reserved and can't be deleted.")
+        Call LogFailed(operationTrace, "The cell style ""Normal"" is reserved and can't be deleted.")
     End If
 
     targetCellStyle.Delete
@@ -1941,12 +1934,12 @@ Sub DeleteColumnOnWorksheet(ByVal columnName As String, ByVal worksheetName As S
     Dim columnNamesHasMultipleValues As Boolean
     Dim worksheetNamesHasMultipleValues As Boolean
 
-    If Len(columnName) <> 0 And InStr(columnName, "|") Then
+    If Len(columnName) <> 0 And InStr(1, columnName, delimiter, vbBinaryCompare) > 0 Then
         columnNames = ParseMethodArgumentsIntoValues(columnName)
         If LBound(columnNames) < UBound(columnNames) Then columnNamesHasMultipleValues = True
     End If
 
-    If Len(worksheetName) <> 0 And InStr(worksheetName, "|") Then
+    If Len(worksheetName) <> 0 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 Then
         worksheetNames = ParseMethodArgumentsIntoValues(worksheetName)
         If LBound(worksheetNames) < UBound(worksheetNames) Then worksheetNamesHasMultipleValues = True
     End If
@@ -1994,11 +1987,11 @@ Sub DeleteColumnOnWorksheet(ByVal columnName As String, ByVal worksheetName As S
         Call RegisterMethod("ByVal columnName As String, ByVal worksheetName As String", methodName, "Destruction")
     End If
 
-    If Len(columnName) >= 3 And InStr(columnName, "|") And Left$(columnName, 1) = """" And Right$(columnName, 1) = """" Then
+    If Len(columnName) >= 3 And InStr(1, columnName, delimiter, vbBinaryCompare) > 0 And Left$(columnName, 1) = """" And Right$(columnName, 1) = """" Then
         columnName = Mid$(columnName, 2, Len(columnName) - 2)
     End If
 
-    If Len(worksheetName) >= 3 And InStr(worksheetName, "|") And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
+    If Len(worksheetName) >= 3 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
         worksheetName = Mid$(worksheetName, 2, Len(worksheetName) - 2)
     End If
 
@@ -2013,13 +2006,13 @@ Sub DeleteColumnOnWorksheet(ByVal columnName As String, ByVal worksheetName As S
     Set worksheet = mainWorkbook.Worksheets(worksheetName)
     columnLetter = FindColumnLetterOnWorksheet(columnName, worksheetName)
 
-    On Error GoTo DeleteColumnError
+    On Error GoTo DeleteColumnOnWorksheetError
     Call worksheet.Columns(columnLetter).Delete(Shift:=xlToLeft)
     On Error GoTo 0
 
     Call LogCompleted(operationTrace)
     Exit Sub
-DeleteColumnError:
+DeleteColumnOnWorksheetError:
     Call LogFailed(operationTrace, "Error " & Err.Number & ": " & Err.Description)
 End Sub
 
@@ -2032,7 +2025,7 @@ Sub DeleteWorksheet(ByVal worksheetName As String) ' Repeat Support: worksheetNa
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
 
-    If Len(worksheetName) <> 0 And InStr(worksheetName, "|") Then
+    If Len(worksheetName) <> 0 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 Then
         worksheetNames = ParseMethodArgumentsIntoValues(worksheetName)
         If LBound(worksheetNames) < UBound(worksheetNames) Then worksheetNamesHasMultipleValues = True
     End If
@@ -2062,7 +2055,7 @@ Sub DeleteWorksheet(ByVal worksheetName As String) ' Repeat Support: worksheetNa
         Call RegisterMethod("ByVal worksheetName As String", methodName, "Destruction")
     End If
 
-    If Len(worksheetName) >= 3 And InStr(worksheetName, "|") And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
+    If Len(worksheetName) >= 3 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
         worksheetName = Mid$(worksheetName, 2, Len(worksheetName) - 2)
     End If
 
@@ -2125,6 +2118,11 @@ Function ConvertColumnLetterToColumnNumber(ByVal columnLetterToConvert As String
         Call RegisterMethod("ByVal columnLetterToConvert As String", methodName, "Elementals")
     End If
 
+    Dim validation As String
+    Call ValidateColumnLetter(columnLetterToConvert, "columnLetterToConvert", validation)
+
+    If validation <> "" Then Call LogOnFailure(methodName, validation, """" & columnLetterToConvert & """")
+
     Const ASCII_CODE_BEFORE_UPPERCASE_A As Long = 64
 
     Dim normalizedColumnLetter As String
@@ -2135,18 +2133,12 @@ Function ConvertColumnLetterToColumnNumber(ByVal columnLetterToConvert As String
     ConvertColumnLetterToColumnNumber = 0
     normalizedColumnLetter = UCase$(columnLetterToConvert)
 
-    If Len(normalizedColumnLetter) = 0 Then Call LogOnFailure(methodName, "Argument is empty, nothing can be done.", """" & columnLetterToConvert & """")
-
     Dim characterIndex As Long
     For characterIndex = 1 To Len(normalizedColumnLetter)
         currentCharacter = Mid$(normalizedColumnLetter, characterIndex, 1)
         characterValue = AscW(currentCharacter) - ASCII_CODE_BEFORE_UPPERCASE_A
 
-        If characterValue < 1 Or characterValue > 26 Then Call LogOnFailure(methodName, "Column letter " & Chr$(34) & columnLetterToConvert & Chr$(34) & " contains an invalid character.", """" & columnLetterToConvert & """")
-
         columnNumber = columnNumber * 26 + characterValue
-
-        If columnNumber > maximumNumberOfColumnsInWorksheet Then Call LogOnFailure(methodName, "Column letter " & Chr$(34) & columnLetterToConvert & Chr$(34) & " exceeds Excel's maximum supported column.", """" & columnLetterToConvert & """")
     Next characterIndex
 
     ConvertColumnLetterToColumnNumber = columnNumber
@@ -2219,7 +2211,7 @@ Function ConvertDurationToMicroseconds(ByVal durationText As String) As LongLong
         For characterIndex = 1 To Len(durationText)
             characterCode = AscW(Mid$(durationText, characterIndex, 1))
             If characterCode < 48 Or characterCode > 57 Then
-                Call LogOnFailure(methodName, "Duration """ & durationText & """ is not a valid microsecond value or HH:MM:SS(.ffffff) duration.", """" & durationText & """")
+                Call LogOnFailure(methodName, "Duration """ & durationText & """ isn't a valid microsecond value or HH:MM:SS(.ffffff) duration.", """" & durationText & """")
             End If
         Next characterIndex
 
@@ -2293,7 +2285,7 @@ Function ConvertDurationToMicroseconds(ByVal durationText As String) As LongLong
 
     Exit Function
 ConvertDurationToMicrosecondsError:
-    Call LogOnFailure(methodName, "Duration """ & durationText & """ could not be converted. Error " & Err.Number & ": " & Err.Description & ".", """" & durationText & """")
+    Call LogOnFailure(methodName, "Duration """ & durationText & """ couldn't be converted. Error " & Err.Number & ": " & Err.Description, """" & durationText & """")
 End Function
 
 Function ConvertMicrosecondsToDuration(ByVal totalMicroseconds As LongLong) As String
@@ -2401,6 +2393,134 @@ Function GetFileSizeInBytes(ByVal filePath As String) As LongLong
     If sizeWasRetrieved = 0 Then Call LogOnFailure(methodName, "Unable to read the size of the file.", """" & filePath & """")
 
     GetFileSizeInBytes = rawFileSize
+End Function
+
+Function GetValuesFromColumnOnWorksheet(ByVal columnName As String, ByVal worksheetName As String) As Variant
+    Const methodName As String = "GetValuesFromColumnOnWorksheet"
+    Dim isRegistered As Boolean
+
+    If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
+    If isRegistered = False Then
+        Call RegisterMethod("ByVal columnName As String, ByVal worksheetName As String", methodName, "Elementals")
+    End If
+
+    Dim validation As String
+    Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
+
+    If validation <> "" Then Call LogOnFailure(methodName, validation, """" & columnName & """" & ", " & """" & worksheetName & """")
+
+    Dim worksheet As Worksheet
+    Dim columnLetter As String
+    Dim lastUsedRowNumber As Long
+    Dim rowCount As Long
+    Dim columnDataRange As Range
+    Dim hasFormulaState As Variant
+    Dim hasActiveFormula As Boolean
+    Dim firstFormulaRowNumber As Long
+    Dim rawColumnValues As Variant
+    Dim temporarySingleCellValues(1 To 1, 1 To 1) As Variant
+    Dim columnValues() As String
+    Dim rowIndex As Long
+    Dim currentCellValue As Variant
+
+    Set worksheet = mainWorkbook.Worksheets(worksheetName)
+    columnLetter = FindColumnLetterOnWorksheet(columnName, worksheetName)
+    lastUsedRowNumber = LastUsedRowNumberOnWorksheet(worksheetName)
+
+    If lastUsedRowNumber < 2 Then
+        GetValuesFromColumnOnWorksheet = Split(vbNullString)
+        Exit Function
+    End If
+
+    rowCount = lastUsedRowNumber - 1
+    Set columnDataRange = worksheet.Range(columnLetter & "2:" & columnLetter & lastUsedRowNumber)
+
+    hasFormulaState = columnDataRange.HasFormula
+    If IsNull(hasFormulaState) = True Then
+        hasActiveFormula = True
+    ElseIf hasFormulaState = True Then
+        hasActiveFormula = True
+    End If
+
+    If hasActiveFormula = True Then
+        If rowCount = 1 Then
+            firstFormulaRowNumber = 2
+        Else
+            On Error Resume Next
+            firstFormulaRowNumber = columnDataRange.SpecialCells(xlCellTypeFormulas).Cells(1, 1).Row
+            On Error GoTo 0
+
+            If firstFormulaRowNumber = 0 Then
+                For rowIndex = 1 To rowCount
+                    If columnDataRange.Cells(rowIndex, 1).HasFormula = True Then
+                        firstFormulaRowNumber = rowIndex + 1
+                        Exit For
+                    End If
+                Next rowIndex
+            End If
+        End If
+
+        If firstFormulaRowNumber > 0 Then
+            Call LogOnFailure(methodName, "Row " & CStr(firstFormulaRowNumber) & " contains an active formula.", """" & columnName & """" & ", " & """" & worksheetName & """")
+        Else
+            Call LogOnFailure(methodName, "Column contains an active formula.", """" & columnName & """" & ", " & """" & worksheetName & """")
+        End If
+    End If
+
+    rawColumnValues = columnDataRange.Value
+    If IsArray(rawColumnValues) = False Then
+        temporarySingleCellValues(1, 1) = rawColumnValues
+        rawColumnValues = temporarySingleCellValues
+    End If
+
+    ReDim columnValues(0 To rowCount - 1)
+
+    For rowIndex = 1 To rowCount
+        currentCellValue = rawColumnValues(rowIndex, 1)
+
+        If IsError(currentCellValue) = True Then
+            Select Case currentCellValue
+                Case CVErr(xlErrNull)
+                    columnValues(rowIndex - 1) = "#NULL!"
+                Case CVErr(xlErrDiv0)
+                    columnValues(rowIndex - 1) = "#DIV/0!"
+                Case CVErr(xlErrValue)
+                    columnValues(rowIndex - 1) = "#VALUE!"
+                Case CVErr(xlErrRef)
+                    columnValues(rowIndex - 1) = "#REF!"
+                Case CVErr(xlErrName)
+                    columnValues(rowIndex - 1) = "#NAME?"
+                Case CVErr(xlErrNum)
+                    columnValues(rowIndex - 1) = "#NUM!"
+                Case CVErr(xlErrNA)
+                    columnValues(rowIndex - 1) = "#N/A"
+                Case CVErr(2043)
+                    columnValues(rowIndex - 1) = "#GETTING_DATA"
+                Case CVErr(2045)
+                    columnValues(rowIndex - 1) = "#SPILL!"
+                Case CVErr(2046)
+                    columnValues(rowIndex - 1) = "#CONNECT!"
+                Case CVErr(2047)
+                    columnValues(rowIndex - 1) = "#BLOCKED!"
+                Case CVErr(2048)
+                    columnValues(rowIndex - 1) = "#UNKNOWN!"
+                Case CVErr(2049)
+                    columnValues(rowIndex - 1) = "#FIELD!"
+                Case CVErr(2050)
+                    columnValues(rowIndex - 1) = "#CALC!"
+                Case Else
+                    columnValues(rowIndex - 1) = worksheet.Range(columnLetter & CStr(rowIndex + 1)).Text
+            End Select
+        ElseIf IsEmpty(currentCellValue) = True Or IsNull(currentCellValue) = True Then
+            columnValues(rowIndex - 1) = vbNullString
+        ElseIf VarType(currentCellValue) = vbBoolean Then
+            columnValues(rowIndex - 1) = IIf(currentCellValue, "TRUE", "FALSE")
+        Else
+            columnValues(rowIndex - 1) = CStr(currentCellValue)
+        End If
+    Next rowIndex
+
+    GetValuesFromColumnOnWorksheet = columnValues
 End Function
 
 Function LastUsedColumnLetterOnWorksheet(ByVal worksheetName As String) As String
@@ -2618,12 +2738,12 @@ Sub ApplyCellStyleToColumnOnWorksheet(ByVal cellStyle As String, ByVal columnNam
     Dim columnNamesHasMultipleValues As Boolean
     Dim worksheetNamesHasMultipleValues As Boolean
 
-    If Len(columnName) <> 0 And InStr(columnName, "|") Then
+    If Len(columnName) <> 0 And InStr(1, columnName, delimiter, vbBinaryCompare) > 0 Then
         columnNames = ParseMethodArgumentsIntoValues(columnName)
         If LBound(columnNames) < UBound(columnNames) Then columnNamesHasMultipleValues = True
     End If
 
-    If Len(worksheetName) <> 0 And InStr(worksheetName, "|") Then
+    If Len(worksheetName) <> 0 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 Then
         worksheetNames = ParseMethodArgumentsIntoValues(worksheetName)
         If LBound(worksheetNames) < UBound(worksheetNames) Then worksheetNamesHasMultipleValues = True
     End If
@@ -2671,15 +2791,16 @@ Sub ApplyCellStyleToColumnOnWorksheet(ByVal cellStyle As String, ByVal columnNam
         Call RegisterMethod("ByVal cellStyle As String, ByVal columnName As String, ByVal worksheetName As String", methodName, "Formatting")
     End If
 
-    If Len(columnName) >= 3 And InStr(columnName, "|") And Left$(columnName, 1) = """" And Right$(columnName, 1) = """" Then
+    If Len(columnName) >= 3 And InStr(1, columnName, delimiter, vbBinaryCompare) > 0 And Left$(columnName, 1) = """" And Right$(columnName, 1) = """" Then
         columnName = Mid$(columnName, 2, Len(columnName) - 2)
     End If
 
-    If Len(worksheetName) >= 3 And InStr(worksheetName, "|") And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
+    If Len(worksheetName) >= 3 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
         worksheetName = Mid$(worksheetName, 2, Len(worksheetName) - 2)
     End If
 
     Dim validation As String
+    Call ValidateCellStyle(cellStyle, "cellStyle", validation)
     Call ValidateColumnOnWorksheet(columnName, "columnName", worksheetName, "worksheetName", validation)
 
     Call LogStart(methodName, qpcReading, operationTrace, """" & cellStyle & """" & ", " & """" & columnName & """" & ", " & """" & worksheetName & """", validation)
@@ -2688,19 +2809,8 @@ Sub ApplyCellStyleToColumnOnWorksheet(ByVal cellStyle As String, ByVal columnNam
 
     Set worksheet = mainWorkbook.Worksheets(worksheetName)
 
-    validation = "Parameter """ & "cellStyle" & """ failed validation. Cell style can't be found."
-    If cellStyles.Exists(cellStyle) Then
-        If CellStyleExists(cellStyle) = False And CellStyleExists(cellStyles(cellStyle)) = False Then
-            Call LogFailed(operationTrace, validation)
-        End If
-
-        If CellStyleExists(cellStyle) = False And CellStyleExists(cellStyles(cellStyle)) = True Then
-            cellStyle = cellStyles(cellStyle)
-        End If
-    Else
-        If CellStyleExists(cellStyle) = False Then
-            Call LogFailed(operationTrace, validation)
-        End If
+    If CellStyleExists(cellStyle) = False And cellStyles.Exists(cellStyle) = True Then
+        cellStyle = cellStyles(cellStyle)
     End If
 
     Dim columnLetter As String
@@ -2732,7 +2842,7 @@ Sub ColorWorksheet(ByVal colorName As String, ByRef colorDictionary As Object, B
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
 
-    If Len(worksheetName) <> 0 And InStr(worksheetName, "|") Then
+    If Len(worksheetName) <> 0 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 Then
         worksheetNames = ParseMethodArgumentsIntoValues(worksheetName)
         If LBound(worksheetNames) < UBound(worksheetNames) Then worksheetNamesHasMultipleValues = True
     End If
@@ -2762,7 +2872,7 @@ Sub ColorWorksheet(ByVal colorName As String, ByRef colorDictionary As Object, B
         Call RegisterMethod("ByVal colorName As String, Withheld ByRef colorDictionary As Object, ByVal colorDictionaryVariableName As String, ByVal worksheetName As String, Context hex As String", methodName, "Formatting")
     End If
 
-    If Len(worksheetName) >= 3 And InStr(worksheetName, "|") And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
+    If Len(worksheetName) >= 3 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
         worksheetName = Mid$(worksheetName, 2, Len(worksheetName) - 2)
     End If
 
@@ -2776,12 +2886,11 @@ Sub ColorWorksheet(ByVal colorName As String, ByRef colorDictionary As Object, B
     Dim worksheet As Worksheet
     Dim hex As String
     Dim color As Long
-    Dim originalValueLength As Long
 
     Set worksheet = mainWorkbook.Worksheets(worksheetName)
 
     If TypeName(colorDictionary) <> "Dictionary" Then
-        Call LogFailed(operationTrace, "Passed in colorDictionary is not a dictionary as expected.")
+        Call LogFailed(operationTrace, "Passed in colorDictionary isn't a dictionary as expected.")
     End If
 
     If colorDictionary.Exists(colorName) = False Then
@@ -2828,7 +2937,7 @@ Sub CreateColorDictionaryFromColumnsOnWorksheet(ByRef colorDictionary As Object,
     Call LogStart(methodName, qpcReading, operationTrace, """" & colorDictionaryVariableName & """" & ", " & """" & colorColumnName & """" & ", " & """" & hexColumnName & """" & ", " & """" & worksheetName & """", validation)
 
     If colorDictionary Is Nothing = False Then
-        Call LogFailed(operationTrace, "colorDictionary already assigned, unable to proceed.")
+        Call LogFailed(operationTrace, "Passed in colorDictionary is already assigned, unable to proceed.")
     End If
 
     Dim worksheet As Worksheet
@@ -2879,7 +2988,7 @@ Sub CreateColorDictionaryFromColumnsOnWorksheet(ByRef colorDictionary As Object,
         hexadecimalColor = CStr(hexValues(rowIndex, 1))
 
         If Len(colorLabel) = 0 And Len(hexadecimalColor) = 0 Then
-            ' Sheet last row is below these columns.
+            ' Sheet last row is below these columns. '
         ElseIf Len(colorLabel) = 0 Then
             Call LogFailed(operationTrace, "Row " & CStr(rowIndex + 1) & " Color is missing data.")
         ElseIf Len(hexadecimalColor) = 0 Then
@@ -3045,7 +3154,7 @@ Sub NormalizeLayoutOnWorksheet(ByVal worksheetName As String) ' Repeat Support: 
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
 
-    If Len(worksheetName) <> 0 And InStr(worksheetName, "|") Then
+    If Len(worksheetName) <> 0 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 Then
         worksheetNames = ParseMethodArgumentsIntoValues(worksheetName)
         If LBound(worksheetNames) < UBound(worksheetNames) Then worksheetNamesHasMultipleValues = True
     End If
@@ -3078,7 +3187,7 @@ Sub NormalizeLayoutOnWorksheet(ByVal worksheetName As String) ' Repeat Support: 
         Call ConfigureMethodSetting(methodName, "Header Style", 1, 0, 1)
     End If
 
-    If Len(worksheetName) >= 3 And InStr(worksheetName, "|") And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
+    If Len(worksheetName) >= 3 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
         worksheetName = Mid$(worksheetName, 2, Len(worksheetName) - 2)
     End If
 
@@ -3132,7 +3241,7 @@ Sub SetFrozenPanesOnWorksheet(ByVal frozenRowCount As Long, ByVal frozenColumnCo
     Dim worksheetNames As Variant
     Dim worksheetNamesHasMultipleValues As Boolean
 
-    If Len(worksheetName) <> 0 And InStr(worksheetName, "|") Then
+    If Len(worksheetName) <> 0 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 Then
         worksheetNames = ParseMethodArgumentsIntoValues(worksheetName)
         If LBound(worksheetNames) < UBound(worksheetNames) Then worksheetNamesHasMultipleValues = True
     End If
@@ -3162,7 +3271,7 @@ Sub SetFrozenPanesOnWorksheet(ByVal frozenRowCount As Long, ByVal frozenColumnCo
         Call RegisterMethod("ByVal frozenRowCount As Long, ByVal frozenColumnCount As Long, ByVal worksheetName As String", methodName, "Formatting")
     End If
 
-    If Len(worksheetName) >= 3 And InStr(worksheetName, "|") And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
+    If Len(worksheetName) >= 3 And InStr(1, worksheetName, delimiter, vbBinaryCompare) > 0 And Left$(worksheetName, 1) = """" And Right$(worksheetName, 1) = """" Then
         worksheetName = Mid$(worksheetName, 2, Len(worksheetName) - 2)
     End If
 
@@ -3208,7 +3317,7 @@ Sub SetFrozenPanesOnWorksheet(ByVal frozenRowCount As Long, ByVal frozenColumnCo
         targetWindow.FreezePanes = True
 
         If targetWindow.FreezePanes = False Then
-            Call LogFailed(operationTrace, "Freeze Panes was not set.")
+            Call LogFailed(operationTrace, "Freeze Panes wasn't set.")
         End If
     End If
 
@@ -3322,7 +3431,7 @@ Sub CreateAboutWorksheet()
 
             .Range("CreationDate").Value = Replace(.Range("CreationDate").Value, "Retrieved", "Creation")
             legacyRetrievedDate = GetAboutNamedRange("Creation Date")
-            Call SetAboutNamedRange(Right(legacyRetrievedDate, 4) & "-" & Mid(legacyRetrievedDate, 4, 2) & "-" & Left(legacyRetrievedDate, 2), "Creation Date")
+            Call SetAboutNamedRange(Right$(legacyRetrievedDate, 4) & "-" & Mid$(legacyRetrievedDate, 4, 2) & "-" & Left$(legacyRetrievedDate, 2), "Creation Date")
 
             .Range("TotalDuration").Value = "Total Duration: 00:00:00.000000."
             .Range("LogSummary").Value = "Log Summary: 0 Runs. 0 Checkpoints. 0 Rows."
@@ -3332,7 +3441,7 @@ Sub CreateAboutWorksheet()
             .Visible = xlSheetVisible
         End If
 
-        If report.Exists("Name") Then
+        If report.Exists("Name") = True Then
             If .Range("ReportName").Value = "" Then .Range("ReportName").Value = report("Name")
         Else
             If .Range("ReportName").Value = "" Then .Range("ReportName").Value = "N/A"
@@ -3343,13 +3452,13 @@ Sub CreateAboutWorksheet()
         If .Range("FoundationCheckpoints").Value = "" Then .Range("FoundationCheckpoints").Value = "Foundation Checkpoints: N/A."
         If .Range("AugmentationCheckpoints").Value = "" Then .Range("AugmentationCheckpoints").Value = "Augmentation Checkpoints: N/A."
 
-        If report.Exists("Vision") Then
+        If report.Exists("Vision") = True Then
             If .Range("ReportVision").Value = "" Then .Range("ReportVision").Value = report("Vision")
         Else
             If .Range("ReportVision").Value = "" Then .Range("ReportVision").Value = "N/A."
         End If
 
-        If report.Exists("Dependencies") Then
+        If report.Exists("Dependencies") = True Then
             If .Range("DependenciesList").Value = "" Then .Range("DependenciesList").Value = "Dependencies List: " & report("Dependencies") & "."
         Else
             If .Range("DependenciesList").Value = "" Then .Range("DependenciesList").Value = "Dependencies List: N/A."
@@ -3359,7 +3468,7 @@ Sub CreateAboutWorksheet()
             If .Range("CreationDate").Value = "" Then .Range("CreationDate").Value = "Creation Date: " & report("Creation Date") & "."
         End If
 
-        If report.Exists("Edition") Then
+        If report.Exists("Edition") = True Then
             If .Range("EditionName").Value = "" Then .Range("EditionName").Value = "Edition Name: " & report("Edition") & "."
         Else
             If .Range("EditionName").Value = "" Then .Range("EditionName").Value = "Edition Name: N/A."
@@ -3546,11 +3655,11 @@ Sub LogCheckpoint(ByVal checkpointType As String, ByVal checkpointName As String
 
     Dim checkpointColorCode As Long
 
-    If checkpointStatus = "Beginning" And checkpointType ="Foundation" Then checkpointColorCode = -16737281
-    If checkpointStatus = "Conclusion" And checkpointType ="Foundation" Then checkpointColorCode = -10040320
+    If checkpointStatus = "Beginning" And checkpointType = "Foundation" Then checkpointColorCode = -16737281
+    If checkpointStatus = "Conclusion" And checkpointType = "Foundation" Then checkpointColorCode = -10040320
 
-    If checkpointStatus = "Beginning" And checkpointType ="Augmentation" Then checkpointColorCode = -13056
-    If checkpointStatus = "Conclusion" And checkpointType ="Augmentation" Then checkpointColorCode = -1897831
+    If checkpointStatus = "Beginning" And checkpointType = "Augmentation" Then checkpointColorCode = -13056
+    If checkpointStatus = "Conclusion" And checkpointType = "Augmentation" Then checkpointColorCode = -1897831
 
     mainWorkbook.Activate
     logWorksheet.Activate
@@ -3668,6 +3777,8 @@ If logEngineIsActive = True Then Exit Sub
         logWorksheet.Name = "Log"
 
         logWorksheet.Cells(1, 1).Resize(1, 6).Value = Array("Method", "Arguments", "Depth", "Elapsed", "Duration", "Status")
+        operationSequenceNumber = 1&
+        depth = 0
     End If
 
     Call LogStart(methodName, baseQpc, operationTrace, """" & templateVersion & """" & ", " & """" & environment("Run Identifier") & """" & ", " & qpcFrequency & ", " & baseQpc & ", " & """" & baseUtcTimestamp & """")
@@ -3741,7 +3852,7 @@ If logEngineIsActive = True Then Exit Sub
         If CellStyleExists("Followed Hyperlink") = False And CellStyleExists(cellStyles("Followed Hyperlink")) = False Then
             Dim cellStyleEntry As Style
 
-            Dim cellStyleIndex As Integer
+            Dim cellStyleIndex As Long
             For cellStyleIndex = mainWorkbook.Styles.Count To 1 Step -1
                 Set cellStyleEntry = mainWorkbook.Styles(cellStyleIndex)
 
@@ -3763,7 +3874,7 @@ If logEngineIsActive = True Then Exit Sub
         Dim customCellStylesArray As Variant: customCellStylesArray = Array("Date", "Date Time", "Decimal", "Formula", "Header", "Integer")
         Dim customCellStyle As String
 
-        Dim customCellStyleIndex As Integer
+        Dim customCellStyleIndex As Long
         For customCellStyleIndex = LBound(customCellStylesArray) To UBound(customCellStylesArray)
             customCellStyle = customCellStylesArray(customCellStyleIndex)
 
@@ -3807,7 +3918,7 @@ If logEngineIsActive = True Then Exit Sub
         Dim worksheetEntry As Worksheet
 
         For Each worksheetEntry In mainWorkbook.Worksheets
-            If WorksheetIsEmpty(worksheetEntry.Name) Then
+            If WorksheetIsEmpty(worksheetEntry.Name) = True Then
                 mainWorkbook.Worksheets(worksheetEntry.Name).Delete
             End If
         Next worksheetEntry
@@ -3869,12 +3980,22 @@ If logEngineIsActive = True Then Exit Sub
         Call FormatCoreWorksheet("Run Status")
     End If
 
+    If Len(delimiter) = 0 Then
+        Call LogFailed(operationTrace, "Variable ""delimiter"" failed validation. Delimiter can't be blank.")
+    ElseIf Len(delimiter) > 1 Then
+        Call LogFailed(operationTrace, "Variable ""delimiter"" failed validation. Delimiter must be a single character.")
+    ElseIf delimiter = """" Then
+        Call LogFailed(operationTrace, "Variable ""delimiter"" failed validation. Delimiter can't be a double quote.")
+    ElseIf (AscW(delimiter) >= 0 And AscW(delimiter) <= 32) Or AscW(delimiter) = 160 Then
+        Call LogFailed(operationTrace, "Variable ""delimiter"" failed validation. Delimiter can't be a whitespace or control character.")
+    End If
+
     If settings("Delete Unnecessary Cell Styles")("Value") = True Then
         Dim cellStyleKey As Variant
         For Each cellStyleKey In cellStyles.Keys
             Select Case cellStyleKey
                 Case "Followed Hyperlink", "Hyperlink", "Normal", "Percent"
-                    ' Core styles to keep.
+                    ' Core styles to keep. '
                 Case Else
                     If CellStyleExists(cellStyleKey) = True Or CellStyleExists(cellStyles(cellStyleKey)) = True Then
                         Call DeleteCellStyle(cellStyleKey)
@@ -3904,6 +4025,18 @@ Function ParseMethodArgumentsIntoValues(ByVal argument As String) As Variant
     If methodRegistry.Exists(methodName) = True Then If methodRegistry(methodName).Exists("Registered") = True Then isRegistered = True
     If isRegistered = False Then
         Call RegisterMethod("ByVal argument As String", methodName, "Logging")
+    End If
+
+    If logEngineIsActive = True Then
+        If Len(delimiter) = 0 Then
+            Call LogOnFailure(methodName, "Variable ""delimiter"" failed validation. Delimiter can't be blank.", """" & argument & """")
+        ElseIf Len(delimiter) > 1 Then
+            Call LogOnFailure(methodName, "Variable ""delimiter"" failed validation. Delimiter must be a single character.", """" & argument & """")
+        ElseIf delimiter = """" Then
+            Call LogOnFailure(methodName, "Variable ""delimiter"" failed validation. Delimiter can't be a double quote.", """" & argument & """")
+        ElseIf (AscW(delimiter) >= 0 And AscW(delimiter) <= 32) Or AscW(delimiter) = 160 Then
+            Call LogOnFailure(methodName, "Variable ""delimiter"" failed validation. Delimiter can't be a whitespace or control character.", """" & argument & """")
+        End If
     End If
 
     Dim textQualifier As String
@@ -4496,7 +4629,7 @@ Sub DeleteRowsBasedOnFormulaOnWorksheet(ByVal formulaToApply As String, ByVal us
             Loop
 
             Call SortColumnByOrderOnWorksheet(sortingColumn, "Ascending", worksheetName)
-            Call DeleteColumnOnWorksheet(formulaColumn & "|" & sortingColumn, worksheetName)
+            Call DeleteColumnOnWorksheet(formulaColumn & delimiter & sortingColumn, worksheetName)
         Else
             Call DeleteColumnOnWorksheet(formulaColumn, worksheetName)
         End If
@@ -4505,7 +4638,7 @@ Sub DeleteRowsBasedOnFormulaOnWorksheet(ByVal formulaToApply As String, ByVal us
     End If
 End Sub
 
-' Functions: Sequencing'
+' Functions: Sequencing '
 
 ' ************ '
 ' Background   '
@@ -4556,8 +4689,7 @@ Sub ConfigureMethodSetting(ByVal methodName As String, ByVal settingName As Stri
         End If
     End If
 
-
-    If methodSubSettingDictionary.Exists("Default") Then
+    If methodSubSettingDictionary.Exists("Default") = True Then
         If VarType(methodSubSettingDictionary("Default")) = vbBoolean Then
             methodSubSettingDictionary("Default") = Abs(CLng(methodSubSettingDictionary("Default")))
         End If
@@ -4581,7 +4713,7 @@ Sub ConfigureMethodSetting(ByVal methodName As String, ByVal settingName As Stri
         End If
     End If
 
-    If methodSubSettingDictionary.Exists("Default") Then
+    If methodSubSettingDictionary.Exists("Default") = True Then
         If methodSubSettingDictionary("Floor") = 0 And methodSubSettingDictionary("Ceiling") = 1 Then
             methodSubSettingDictionary("Default") = CBool(methodSubSettingDictionary("Default"))
             methodSubSettingDictionary("Floor") = CBool(methodSubSettingDictionary("Floor"))
@@ -4599,90 +4731,140 @@ If IsArray(intermissionsArray) = False Then Exit Sub
     Application.EnableEvents = False
 
     ' https://learn.microsoft.com/en-us/office/vba/api/excel.range.replace
-    mainWorkbook.Worksheets("About").Range("A1").Replace What:="", Replacement:="", LookAt:=xlPart
+    If mainWorkbook Is Nothing = False Then
+        If WorksheetExists("About") = True Then
+            mainWorkbook.Worksheets("About").Range("A1").Replace What:="", Replacement:="", LookAt:=xlPart
+        Else
+            mainWorkbook.Worksheets(1).Range("A1").Replace What:="", Replacement:="", LookAt:=xlPart
+        End If
+    End If
 
     Dim intermissionState As String
 
-    Dim index As Integer
+    Dim index As Long
     For index = LBound(intermissionsArray) To UBound(intermissionsArray)
         intermissionState = intermissionsArray(index)
 
         Select Case intermissionState
-            Case "Break Script", "Break", "BS", "B"
-                End
-            Case "Delete About Names", "DAN"
-                Dim aboutNamedRanges As String: aboutNamedRanges = "AugmentationCheckpoints|AugmentationModules|CreationDate|DependenciesList|TotalDuration|EditionName|FoundationCheckpoints|LogSummary|" & _
-                    "ProgressionStatus|ReportDetails|ReportName|ReportVision|RetrievedDate|ScriptDuration|TemplateDetails|TemplateVersion"
+            Case "Close Workbook"
+                If mainWorkbook Is Nothing = False Then
+                    mainWorkbook.Close
+                    Set mainWorkbook = Nothing
+                    Set aboutWorksheet = Nothing
+                    Set logWorksheet = Nothing
+                    Set runStatusWorksheet = Nothing
+                    logEngineIsActive = False
+                    operationSequenceNumber = 1&
+                    depth = 0
+                End If
+            Case "Delete About Named Ranges", "Delete About Worksheet"
+                Dim aboutNamedRanges As String: aboutNamedRanges = "AugmentationCheckpoints|AugmentationModules|CreationDate|DependenciesList|EditionName|FoundationCheckpoints|" & _
+                    "LogSummary|ProgressionStatus|ReportDetails|ReportName|ReportVision|RetrievedDate|ScriptDuration|TemplateDetails|TemplateVersion|TotalDuration"
                 Dim aboutNamedRangesArray() As String: aboutNamedRangesArray = Split(aboutNamedRanges, "|")
                 Dim aboutNamedRange As String
 
-                Dim aboutNameIndex As Integer
+                Dim aboutNameIndex As Long
                 For aboutNameIndex = LBound(aboutNamedRangesArray) To UBound(aboutNamedRangesArray)
                     aboutNamedRange = aboutNamedRangesArray(aboutNameIndex)
 
-                    If NamedRangeExists(aboutNamedRange) Then
+                    If NamedRangeExists(aboutNamedRange) = True Then
                         mainWorkbook.Names(aboutNamedRange).Delete
                     End If
                 Next aboutNameIndex
-            Case "Delete Worksheet Log", "DWL"
-                If WorksheetExists("Log") Then
-                    mainWorkbook.Worksheets("Log").Delete
-                End If
-            Case "Delete Worksheet Run Status", "DWRS"
-                If WorksheetExists("Run Status") Then
-                    mainWorkbook.Worksheets("Run Status").Delete
-                End If
-            Case "Duplicate Workbook", "Duplicate", "DW", "D"
-                Call mainWorkbook.SaveCopyAs(Left(mainWorkbook.FullName, Len(mainWorkbook.FullName) - 5) & " (" & checkpointName & ")" & ".xlsx")
-            Case "End Workbook", "End", "EW", "E"
-                mainWorkbook.Close
-            Case "Open Workbook", "Open", "OW", "O"
-                Dim closingWorkbook As Workbook
-                Set closingWorkbook = ActiveWorkbook
 
-                Call Workbooks.Open(checkpointName)
-                Set mainWorkbook = ActiveWorkbook
-                closingWorkbook.Close
-            Case "Quit Excel", "Quit", "QE", "Q"
+                If intermissionState = "Delete About Worksheet" Then
+                    If WorksheetExists("About") = True Then
+                        mainWorkbook.Worksheets("About").Delete
+                        Set aboutWorksheet = Nothing
+                    End If
+                End If
+            Case "Delete Log Worksheet"
+                If WorksheetExists("Log") = True Then
+                    mainWorkbook.Worksheets("Log").Delete
+                    Set logWorksheet = Nothing
+                    logEngineIsActive = False
+                    operationSequenceNumber = 1&
+                    depth = 0
+                End If
+            Case "Delete Run Status Worksheet"
+                If WorksheetExists("Run Status") = True Then
+                    mainWorkbook.Worksheets("Run Status").Delete
+                    Set runStatusWorksheet = Nothing
+                End If
+            Case "Duplicate Workbook"
+                Call mainWorkbook.SaveCopyAs(Left$(mainWorkbook.FullName, Len(mainWorkbook.FullName) - 5) & " (" & checkpointName & ")" & ".xlsx")
+            Case "End Script"
+                End
+            Case "Open Original Workbook"
+                If report.Exists("Original Workbook") = True Then
+                    If Dir$(report("Original Workbook")) <> "" Then
+                        If mainWorkbook Is Nothing = False Then
+                            mainWorkbook.Close
+                            Set mainWorkbook = Nothing
+                        End If
+
+                        Set mainWorkbook = Workbooks.Open(Filename:=report("Original Workbook"))
+                        If WorksheetExists("About") = True Then
+                            Set aboutWorksheet = mainWorkbook.Worksheets("About")
+                        Else
+                            Set aboutWorksheet = Nothing
+                        End If
+                        Set logWorksheet = Nothing
+                        Set runStatusWorksheet = Nothing
+                        logEngineIsActive = False
+                        operationSequenceNumber = 1&
+                        depth = 0
+                    End If
+                End If
+            Case "Quit Excel"
                 Excel.Application.Quit
                 Call Workbooks(2).Close(SaveChanges:=False)
                 Call Workbooks(1).Close(SaveChanges:=False)
-            Case "Reset View", "Reset", "RW", "R"
+            Case "Reset Checkpoints"
+                If NamedRangeExists("FoundationCheckpoints") = True Then
+                    Call SetAboutNamedRange("N/A", "Foundation Checkpoints", True)
+                End If
+
+                If NamedRangeExists("AugmentationCheckpoints") = True Then
+                    Call SetAboutNamedRange("N/A", "Augmentation Checkpoints", True)
+                End If
+            Case "Reset View"
                 Dim worksheetCount As Long: worksheetCount = mainWorkbook.Worksheets.Count
-                Dim worksheetIsHidden As Boolean
+                Dim worksheetVisibility As XlSheetVisibility
 
                 Dim indexResetView As Long
                 For indexResetView = 1 To worksheetCount
                     If mainWorkbook.Worksheets(indexResetView).Name <> "Log" Then
-                        worksheetIsHidden = False
-                        If mainWorkbook.Worksheets(indexResetView).Visible = xlSheetHidden Then worksheetIsHidden = True
+                        worksheetVisibility = mainWorkbook.Worksheets(indexResetView).Visible
 
-                        If worksheetIsHidden = True Then
+                        If worksheetVisibility <> xlSheetVisible Then
                             mainWorkbook.Worksheets(indexResetView).Visible = xlSheetVisible
                         End If
 
                         mainWorkbook.Worksheets(indexResetView).Select
                         Call Application.Goto(Reference:=ActiveSheet.Cells.SpecialCells(xlCellTypeVisible).Range("A1"), Scroll:=True)
 
-                        If worksheetIsHidden = True Then
-                            mainWorkbook.Worksheets(indexResetView).Visible = xlSheetHidden
+                        If worksheetVisibility <> xlSheetVisible Then
+                            mainWorkbook.Worksheets(indexResetView).Visible = worksheetVisibility
                         End If
                     End If
                 Next indexResetView
 
                 mainWorkbook.Activate
-                mainWorkbook.Worksheets("About").Select
-                mainWorkbook.Worksheets("About").Activate
-            Case "Save Workbook", "Save", "SW", "S"
+                If WorksheetExists("About") = True Then
+                    mainWorkbook.Worksheets("About").Select
+                    mainWorkbook.Worksheets("About").Activate
+                Else
+                    For indexResetView = 1 To worksheetCount
+                        If mainWorkbook.Worksheets(indexResetView).Visible = xlSheetVisible Then
+                            mainWorkbook.Worksheets(indexResetView).Select
+                            mainWorkbook.Worksheets(indexResetView).Activate
+                            Exit For
+                        End If
+                    Next indexResetView
+                End If
+            Case "Save Workbook"
                 mainWorkbook.Save
-            Case "Testing Mode", "Testing", "TM", "T"
-                If NamedRangeExists("Foundation Checkpoints") Then
-                    Call SetAboutNamedRange("N/A", "Foundation Checkpoints", True)
-                End If
-
-                If NamedRangeExists("Augmentation Checkpoints") Then
-                    Call SetAboutNamedRange("N/A", "Augmentation Checkpoints", True)
-                End If
         End Select
     Next index
 End Sub
@@ -4709,46 +4891,46 @@ Sub RegisterMethod(ByVal contract As String, ByVal methodName As String, ByVal c
 
     Dim parameters() As String
     Dim parameter As String
-    Dim positionOfAs As Integer
+    Dim positionOfAs As Long
     Dim result As String
 
     parameters = Split(contract, ",")
 
-    Dim index As Integer
+    Dim index As Long
     For index = LBound(parameters) To UBound(parameters)
-        parameter = Trim(parameters(index))
+        parameter = Trim$(parameters(index))
 
-        If Left(parameter, 8) = "Context " Then
-            parameter = Trim(Mid(parameter, 9))
+        If Left$(parameter, 8) = "Context " Then
+            parameter = Trim$(Mid$(parameter, 9))
         End If
 
-        If Left(parameter, 9) = "Withheld " Then
-            parameter = Trim(Mid(parameter, 10))
+        If Left$(parameter, 9) = "Withheld " Then
+            parameter = Trim$(Mid$(parameter, 10))
         End If
 
-        If Left(parameter, 9) = "Optional " Then
-            parameter = Trim(Mid(parameter, 10))
+        If Left$(parameter, 9) = "Optional " Then
+            parameter = Trim$(Mid$(parameter, 10))
         End If
 
-        If Left(parameter, 6) = "ByVal " Then
-            parameter = Trim(Mid(parameter, 7))
+        If Left$(parameter, 6) = "ByVal " Then
+            parameter = Trim$(Mid$(parameter, 7))
         End If
 
-        If Left(parameter, 6) = "ByRef " Then
-            parameter = Trim(Mid(parameter, 7))
+        If Left$(parameter, 6) = "ByRef " Then
+            parameter = Trim$(Mid$(parameter, 7))
         End If
 
-        If Left(parameter, 11) = "ParamArray " Then
-            parameter = Trim(Mid(parameter, 12))
+        If Left$(parameter, 11) = "ParamArray " Then
+            parameter = Trim$(Mid$(parameter, 12))
         End If
 
         positionOfAs = InStr(1, parameter, " As ", vbTextCompare)
-        parameter = Left(parameter, positionOfAs - 1)
+        parameter = Left$(parameter, positionOfAs - 1)
 
         result = result & parameter & ", "
 
         If index = UBound(parameters) Then
-            result = Left(result, Len(result) - 2)
+            result = Left$(result, Len(result) - 2)
         End If
     Next index
 
@@ -4765,7 +4947,7 @@ Sub SaveWorkbook(ByVal workbookName As String, ByVal directoryPath As String)
 
     fullFilePath = directoryPath & workbookName & ".xlsx"
 
-    If Dir(fullFilePath) <> "" Then
+    If Dir$(fullFilePath) <> "" Then
         Application.DisplayAlerts = False
     End If
 
@@ -4780,17 +4962,17 @@ Sub SetAboutNamedRange(ByVal namedRangeValue As String, ByVal aboutNamedRange As
     With mainWorkbook.Worksheets("About")
         Select Case aboutNamedRange
             Case "ReportName", "ReportName", "Report", "Name"
-                If NamedRangeExists("ReportName") Then
+                If NamedRangeExists("ReportName") = True Then
                     .Range("ReportName").Value = namedRangeValue
                     .Range("ReportName").Font.Bold = True
                 End If
             Case "TemplateVersion", "Template Version", "Template", "Version"
-                If NamedRangeExists("TemplateVersion") Then
+                If NamedRangeExists("TemplateVersion") = True Then
                     .Range("TemplateVersion").Value = "Spreadsheet Operations Template (" & namedRangeValue & ")"
                     .Range("TemplateVersion").Font.Bold = True
                 End If
             Case "FoundationCheckpoints", "Foundation Checkpoints", "Foundation"
-                If NamedRangeExists("FoundationCheckpoints") Then
+                If NamedRangeExists("FoundationCheckpoints") = True Then
                     currentNamedRangeValue = GetAboutNamedRange("Foundation Checkpoints")
 
                     If overwrite = True Or currentNamedRangeValue = "N/A" Then
@@ -4802,7 +4984,7 @@ Sub SetAboutNamedRange(ByVal namedRangeValue As String, ByVal aboutNamedRange As
                     Call ApplyBoldBeforeFirstColon(.Range("FoundationCheckpoints"))
                 End If
             Case "AugmentationCheckpoints", "Augmentation Checkpoints", "Augmentation"
-                If NamedRangeExists("AugmentationCheckpoints") Then
+                If NamedRangeExists("AugmentationCheckpoints") = True Then
                     currentNamedRangeValue = GetAboutNamedRange("Augmentation Checkpoints")
 
                     If overwrite = True Or currentNamedRangeValue = "N/A" Then
@@ -4814,12 +4996,12 @@ Sub SetAboutNamedRange(ByVal namedRangeValue As String, ByVal aboutNamedRange As
                     Call ApplyBoldBeforeFirstColon(.Range("AugmentationCheckpoints"))
                 End If
             Case "ReportVision", "Report Vision", "Vision"
-                If NamedRangeExists("ReportVision") Then
+                If NamedRangeExists("ReportVision") = True Then
                     .Range("ReportVision").Value = namedRangeValue
                     .Range("ReportVision").Font.Bold = False
                 End If
             Case "DependenciesList", "Dependencies List", "Dependencies"
-                If NamedRangeExists("DependenciesList") Then
+                If NamedRangeExists("DependenciesList") = True Then
                     currentNamedRangeValue = GetAboutNamedRange("Dependencies List")
 
                     If overwrite = True Or currentNamedRangeValue = "N/A" Then
@@ -4831,19 +5013,19 @@ Sub SetAboutNamedRange(ByVal namedRangeValue As String, ByVal aboutNamedRange As
                     Call ApplyBoldBeforeFirstColon(.Range("DependenciesList"))
                 End If
             Case "CreationDate", "Creation Date", "Creation", "CD"
-                If NamedRangeExists("CreationDate") Then
+                If NamedRangeExists("CreationDate") = True Then
                     .Range("CreationDate").Value = "Creation Date: " & namedRangeValue & "."
 
                     Call ApplyBoldBeforeFirstColon(.Range("CreationDate"))
                 End If
             Case "EditionName", "Edition Name", "Edition"
-                If NamedRangeExists("EditionName") Then
+                If NamedRangeExists("EditionName") = True Then
                     .Range("EditionName").Value = "Edition Name: " & namedRangeValue & "."
 
                     Call ApplyBoldBeforeFirstColon(.Range("EditionName"))
                 End If
             Case "TotalDuration", "Total Duration", "Duration Total", "Duration"
-                If NamedRangeExists("TotalDuration") Then
+                If NamedRangeExists("TotalDuration") = True Then
                     Dim incomingMicroseconds As LongLong
                     Dim combinedMicroseconds As LongLong
 
@@ -4861,7 +5043,7 @@ Sub SetAboutNamedRange(ByVal namedRangeValue As String, ByVal aboutNamedRange As
                     Call ApplyBoldBeforeFirstColon(.Range("TotalDuration"))
                 End If
             Case "LogSummary", "Log Summary", "Summary"
-                If NamedRangeExists("LogSummary") Then
+                If NamedRangeExists("LogSummary") = True Then
                     currentNamedRangeValue = GetAboutNamedRange("Log Summary")
 
                     Dim logRows As Long
@@ -4961,65 +5143,65 @@ Function GetAboutNamedRange(ByVal aboutNamedRange As String) As String
 
     Select Case aboutNamedRange
         Case "ReportDetails", "Report Details", "ReportName", "ReportName", "Report", "Name"
-            If NamedRangeExists("ReportDetails") Then
+            If NamedRangeExists("ReportDetails") = True Then
                 namedRangeValue = aboutWorksheet.Range("ReportDetails").Value
-            ElseIf NamedRangeExists("ReportName") Then
+            ElseIf NamedRangeExists("ReportName") = True Then
                 namedRangeValue = aboutWorksheet.Range("ReportName").Value
             End If
         Case "TemplateDetails", "Template Details", "TemplateVersion", "Template Version", "Template", "Version"
-            If NamedRangeExists("TemplateDetails") Then
+            If NamedRangeExists("TemplateDetails") = True Then
                 namedRangeValue = aboutWorksheet.Range("TemplateDetails").Value
-            ElseIf NamedRangeExists("TemplateVersion") Then
+            ElseIf NamedRangeExists("TemplateVersion") = True Then
                 namedRangeValue = aboutWorksheet.Range("TemplateVersion").Value
             End If
 
-            namedRangeValue = Mid(namedRangeValue, InStr(namedRangeValue, "(") + 1)
-            namedRangeValue = Left(namedRangeValue, Len(namedRangeValue) - 1)
+            namedRangeValue = Mid$(namedRangeValue, InStr(namedRangeValue, "(") + 1)
+            namedRangeValue = Left$(namedRangeValue, Len(namedRangeValue) - 1)
         Case "FoundationCheckpoints", "Foundation Checkpoints", "Foundation", "ProgressionStatus", "Progression Status", "Progression"
-            If NamedRangeExists("FoundationCheckpoints") Then
+            If NamedRangeExists("FoundationCheckpoints") = True Then
                 namedRangeValue = aboutWorksheet.Range("FoundationCheckpoints").Value
-            ElseIf NamedRangeExists("ProgressionStatus") Then
+            ElseIf NamedRangeExists("ProgressionStatus") = True Then
                 namedRangeValue = aboutWorksheet.Range("ProgressionStatus").Value
             End If
 
-            namedRangeValue = Mid(namedRangeValue, InStr(namedRangeValue, ":") + 2)
-            namedRangeValue = Left(namedRangeValue, Len(namedRangeValue) - 1)
+            namedRangeValue = Mid$(namedRangeValue, InStr(namedRangeValue, ":") + 2)
+            namedRangeValue = Left$(namedRangeValue, Len(namedRangeValue) - 1)
         Case "AugmentationCheckpoints", "Augmentation Checkpoints", "Augmentation", "AugmentationModules", "Augmentation Modules"
-            If NamedRangeExists("AugmentationCheckpoints") Then
+            If NamedRangeExists("AugmentationCheckpoints") = True Then
                 namedRangeValue = aboutWorksheet.Range("AugmentationCheckpoints").Value
-            ElseIf NamedRangeExists("AugmentationModules") Then
+            ElseIf NamedRangeExists("AugmentationModules") = True Then
                 namedRangeValue = aboutWorksheet.Range("AugmentationModules").Value
             End If
 
-            namedRangeValue = Mid(namedRangeValue, InStr(namedRangeValue, ":") + 2)
-            namedRangeValue = Left(namedRangeValue, Len(namedRangeValue) - 1)
+            namedRangeValue = Mid$(namedRangeValue, InStr(namedRangeValue, ":") + 2)
+            namedRangeValue = Left$(namedRangeValue, Len(namedRangeValue) - 1)
         Case "ReportVision", "Report Vision", "Vision"
             namedRangeValue = aboutWorksheet.Range("ReportVision").Value
         Case "DependenciesList", "Dependencies List", "Dependencies"
             namedRangeValue = aboutWorksheet.Range("DependenciesList").Value
-            namedRangeValue = Mid(namedRangeValue, InStr(namedRangeValue, ":") + 2)
-            namedRangeValue = Left(namedRangeValue, Len(namedRangeValue) - 1)
+            namedRangeValue = Mid$(namedRangeValue, InStr(namedRangeValue, ":") + 2)
+            namedRangeValue = Left$(namedRangeValue, Len(namedRangeValue) - 1)
         Case "CreationDate", "Creation Date", "Creation", "CD", "RetrievedDate", "Retrieved Date", "Retrieved"
-            If NamedRangeExists("CreationDate") Then
+            If NamedRangeExists("CreationDate") = True Then
                 namedRangeValue = aboutWorksheet.Range("CreationDate").Value
-            ElseIf NamedRangeExists("RetrievedDate") Then
+            ElseIf NamedRangeExists("RetrievedDate") = True Then
                 namedRangeValue = aboutWorksheet.Range("RetrievedDate").Value
             End If
 
-            namedRangeValue = Mid(namedRangeValue, InStr(namedRangeValue, ":") + 2)
-            namedRangeValue = Left(namedRangeValue, Len(namedRangeValue) - 1)
+            namedRangeValue = Mid$(namedRangeValue, InStr(namedRangeValue, ":") + 2)
+            namedRangeValue = Left$(namedRangeValue, Len(namedRangeValue) - 1)
         Case "EditionName", "Edition Name", "Edition"
             namedRangeValue = aboutWorksheet.Range("EditionName").Value
-            namedRangeValue = Mid(namedRangeValue, InStr(namedRangeValue, ":") + 2)
-            namedRangeValue = Left(namedRangeValue, Len(namedRangeValue) - 1)
+            namedRangeValue = Mid$(namedRangeValue, InStr(namedRangeValue, ":") + 2)
+            namedRangeValue = Left$(namedRangeValue, Len(namedRangeValue) - 1)
         Case "ScriptDuration", "Script Duration", "TotalDuration", "Total Duration", "Duration Total", "Duration"
             namedRangeValue = aboutWorksheet.Range("TotalDuration").Value
-            namedRangeValue = Mid(namedRangeValue, InStr(namedRangeValue, ":") + 2)
-            namedRangeValue = Left(namedRangeValue, Len(namedRangeValue) - 1)
+            namedRangeValue = Mid$(namedRangeValue, InStr(namedRangeValue, ":") + 2)
+            namedRangeValue = Left$(namedRangeValue, Len(namedRangeValue) - 1)
         Case "LogSummary", "Log Summary", "Summary"
             namedRangeValue = aboutWorksheet.Range("LogSummary").Value
-            namedRangeValue = Mid(namedRangeValue, InStr(namedRangeValue, ":") + 2)
-            namedRangeValue = Left(namedRangeValue, Len(namedRangeValue) - 1)
+            namedRangeValue = Mid$(namedRangeValue, InStr(namedRangeValue, ":") + 2)
+            namedRangeValue = Left$(namedRangeValue, Len(namedRangeValue) - 1)
         Case Else
             namedRangeValue = ""
     End Select
@@ -5030,6 +5212,81 @@ End Function
 ' ************ '
 ' Validation   '
 ' ************ '
+
+Sub ValidateCellStyle(ByVal cellStyle As String, ByVal parameterName As String, ByRef validation As String)
+    Dim validationMessage As String
+
+    If Len(cellStyle) = 0 Then
+        validationMessage = "Cell style can't be blank."
+    ElseIf Len(Trim$(cellStyle)) = 0 Then
+        validationMessage = "Cell style can't consist only of spaces."
+    ElseIf CellStyleExists(cellStyle) = False Then
+        If cellStyles.Exists(cellStyle) = True Then
+            If CellStyleExists(cellStyles(cellStyle)) = False Then
+                validationMessage = "Cell style can't be found."
+            End If
+        Else
+            validationMessage = "Cell style can't be found."
+        End If
+    End If
+
+    If validationMessage <> "" Then
+        validationMessage = "Parameter """ & parameterName & """ failed validation. " & validationMessage
+
+        If validation = "" Then
+            validation = validationMessage
+        Else
+            validation = validation & " " & validationMessage
+        End If
+    End If
+End Sub
+
+Sub ValidateColumnLetter(ByVal columnLetter As String, ByVal parameterName As String, ByRef validation As String)
+    Dim validationMessage As String
+    Dim characterIndex As Long
+    Dim currentCharacter As String
+    Dim characterCode As Long
+    Dim letterValue As Long
+    Dim columnNumber As Long
+
+    If Len(columnLetter) = 0 Then
+        validationMessage = "Column letter can't be blank."
+    ElseIf Len(Trim$(columnLetter)) = 0 Then
+        validationMessage = "Column letter can't consist only of spaces."
+    Else
+        For characterIndex = 1 To Len(columnLetter)
+            currentCharacter = Mid$(columnLetter, characterIndex, 1)
+            characterCode = AscW(currentCharacter)
+
+            If characterCode >= 65 And characterCode <= 90 Then
+                letterValue = characterCode - 64
+            ElseIf characterCode >= 97 And characterCode <= 122 Then
+                letterValue = characterCode - 96
+            Else
+                validationMessage = "Column letter contains the invalid character """ & currentCharacter & """ at position " & CStr(characterIndex) & "."
+                Exit For
+            End If
+
+            If columnNumber <= maximumNumberOfColumnsInWorksheet Then
+                columnNumber = columnNumber * 26 + letterValue
+            End If
+        Next characterIndex
+
+        If validationMessage = "" And columnNumber > maximumNumberOfColumnsInWorksheet Then
+            validationMessage = "Column letter exceeds Excel's maximum supported column (XFD)."
+        End If
+    End If
+
+    If validationMessage <> "" Then
+        validationMessage = "Parameter """ & parameterName & """ failed validation. " & validationMessage
+
+        If validation = "" Then
+            validation = validationMessage
+        Else
+            validation = validation & " " & validationMessage
+        End If
+    End If
+End Sub
 
 Sub ValidateColumnOnWorksheet(ByVal columnName As String, ByVal columnParameterName As String, ByVal worksheetName As String, ByVal worksheetParameterName As String, ByRef validation As String, Optional ByVal validColumn As Boolean)
     Dim validationMessage As String
@@ -5055,13 +5312,15 @@ Sub ValidateColumnOnWorksheet(ByVal columnName As String, ByVal columnParameterN
     If Len(columnName) = 0 Then
         validationMessage = "Column name can't be blank."
     ElseIf Len(Trim$(columnName)) = 0 Then
-        validationMessage = "Column name cannot consist only of spaces."
+        validationMessage = "Column name can't consist only of spaces."
     ElseIf Len(columnName) > 255 Then
         validationMessage = "Column name can't be longer than 255 characters."
     ElseIf InStr(columnName, "*") > 0 Then
         validationMessage = "Column name can't contain an asterisk."
     ElseIf InStr(columnName, "?") > 0 Then
         validationMessage = "Column name can't contain a question mark."
+    ElseIf InStr(columnName, "~") > 0 Then
+        validationMessage = "Column name can't contain a tilde."
     ElseIf worksheet.Range("A1").Value = "" And validColumn = False Then
         validationMessage = "First column doesn't have a header."
     End If
@@ -5069,7 +5328,7 @@ Sub ValidateColumnOnWorksheet(ByVal columnName As String, ByVal columnParameterN
     If validationMessage = "" Then
         lastColumn = worksheet.Cells(1, maximumNumberOfColumnsInWorksheet).End(xlToLeft).Column
         Set headerRowRange = worksheet.Range(worksheet.Cells(1, 1), worksheet.Cells(1, lastColumn))
-        occurrenceCount = Application.WorksheetFunction.CountIf(headerRowRange, columnName)
+        occurrenceCount = Application.WorksheetFunction.CountIf(headerRowRange, "=" & columnName)
 
         If occurrenceCount = 0 And validColumn = False Then
             validationMessage = "Column name doesn't exist on the worksheet."
@@ -5102,6 +5361,7 @@ Sub ValidateDirectory(ByVal directoryPath As String, ByVal parameterName As Stri
     Dim firstPathCharacter As String
     Dim currentComponentStart As Long
     Dim currentDirectoryPosition As Long
+    Dim firstUncSeparator As Long
     Dim isComponentBoundary As Boolean
     Dim currentComponent As String
     Dim isLeadingSeparator As Boolean
@@ -5161,7 +5421,15 @@ Sub ValidateDirectory(ByVal directoryPath As String, ByVal parameterName As Stri
 
         If earliestPosition > 0 Then
             validationMessage = "Directory Path contains the invalid character """ & matchedInvalidCharacter & """ at position " & CStr(earliestPosition) & "."
-        Else
+        ElseIf Left$(directoryPath, 2) = "\\" Then
+            firstUncSeparator = InStr(3, directoryPath, "\", vbBinaryCompare)
+
+            If firstUncSeparator <= 3 Or InStr(firstUncSeparator + 1, directoryPath, "\", vbBinaryCompare) = 0 Then
+                validationMessage = "Directory Path must include both a server and share name."
+            End If
+        End If
+
+        If validationMessage = "" Then
             currentComponentStart = 1
             For currentDirectoryPosition = 1 To Len(directoryPath) + 1
                 If validationMessage <> "" Then
@@ -5355,7 +5623,7 @@ Sub ValidateFilename(ByVal filename As String, ByVal parameterName As String, By
         If Left$(extension, 1) = "." Then
             validationMessage = "Filename extension can't start with a period."
         ElseIf StrComp(Right$(filename, Len(extension) + 1), "." & extension, vbTextCompare) <> 0 Then
-            validationMessage = "Filename doesn't end with the required extension '." & extension & "'."
+            validationMessage = "Filename doesn't end with the required extension ""." & extension & """."
         End If
     End If
 
@@ -5385,7 +5653,7 @@ Sub ValidateFilePath(ByVal filePath As String, ByVal parameterName As String, By
         validationMessage = "File Path has no separator character (\)."
     End If
 
-     If validationmessage = "" Then
+    If validationMessage = "" Then
         directoryPath = Left$(filePath, lastSeparator - 1)
 
         If directoryPath = "" Then
@@ -5407,8 +5675,8 @@ Sub ValidateFilePath(ByVal filePath As String, ByVal parameterName As String, By
         End If
     End If
 
-    If validationmessage = "" Then
-        filename = Mid(filePath, lastSeparator + 1)
+    If validationMessage = "" Then
+        filename = Mid$(filePath, lastSeparator + 1)
 
         Call ValidateFilename(filename, parameterName, validationMessage, extension)
 
@@ -5513,7 +5781,13 @@ Sub ValidateNumeric(ByVal numeric As Variant, ByVal numericDataType As String, B
             validationMessage = "Ceiling isn't passed in via an array."
         End If
     Else
-        If UBound(numeric) > LBound(numeric) Then
+        If UBound(numeric) < LBound(numeric) Then
+            validationMessage = "Numeric array is empty."
+        ElseIf UBound(floor) < LBound(floor) Then
+            validationMessage = "Floor array is empty."
+        ElseIf UBound(ceiling) < LBound(ceiling) Then
+            validationMessage = "Ceiling array is empty."
+        ElseIf UBound(numeric) > LBound(numeric) Then
             validationMessage = "Numeric array has more than one entry."
         ElseIf UBound(floor) > LBound(floor) Then
             validationMessage = "Floor array has more than one entry."
@@ -5523,6 +5797,8 @@ Sub ValidateNumeric(ByVal numeric As Variant, ByVal numericDataType As String, B
     End If
 
     If validationMessage <> "" Then
+        validationMessage = "Parameter """ & parameterName & """ failed validation. " & validationMessage
+
         If validation = "" Then
             validation = validationMessage
         Else
@@ -5602,7 +5878,9 @@ Sub ValidateNumeric(ByVal numeric As Variant, ByVal numericDataType As String, B
     End If
 
     If validationMessage = "" Then
-        If numericValue < floorValue Then
+        If floorValue > ceilingValue Then
+            validationMessage = "Floor can't be greater than ceiling."
+        ElseIf numericValue < floorValue Then
             validationMessage = "Numeric must be equal to or greater than " & floorValue & "."
         ElseIf numericValue > ceilingValue Then
             validationMessage = "Numeric must be equal to or less than " & ceilingValue & "."
@@ -5622,15 +5900,38 @@ End Sub
 
 Sub ValidateRequiredText(ByVal requiredText As String, ByVal parameterName As String, ByRef validation As String, Optional ByVal floor As Long, Optional ByVal ceiling As Long)
     Dim validationMessage As String
+    Dim isWhitespaceOnly As Boolean
+    Dim characterIndex As Long
+    Dim characterCode As Long
 
     If Len(requiredText) = 0 Then
         validationMessage = "Required Text can't be blank."
-    ElseIf Len(Trim$(requiredText)) = 0 Then
-        validationMessage = "Required Text can't be whitespace only."
-    ElseIf floor > 0 And Len(requiredText) < floor Then
-        validationMessage = "Required Text is shorter than " & CStr(floor) & " character" & IIf(floor = 1, ".", "s.")
-    ElseIf ceiling > 0 And Len(requiredText) > ceiling Then
-        validationMessage = "Required Text is longer than " & CStr(ceiling) & " character" & IIf(ceiling = 1, ".", "s.")
+    Else
+        isWhitespaceOnly = True
+        For characterIndex = 1 To Len(requiredText)
+            characterCode = AscW(Mid$(requiredText, characterIndex, 1))
+
+            Select Case characterCode
+                Case 9, 10, 11, 12, 13, 32, 160
+                Case Else
+                    isWhitespaceOnly = False
+                    Exit For
+            End Select
+        Next characterIndex
+
+        If isWhitespaceOnly = True Then
+            validationMessage = "Required Text can't be whitespace only."
+        ElseIf floor < 0 Then
+            validationMessage = "Floor can't be less than 0."
+        ElseIf ceiling < 0 Then
+            validationMessage = "Ceiling can't be less than 0."
+        ElseIf floor > 0 And ceiling > 0 And floor > ceiling Then
+            validationMessage = "Floor can't be greater than ceiling."
+        ElseIf floor > 0 And Len(requiredText) < floor Then
+            validationMessage = "Required Text is shorter than " & CStr(floor) & " character" & IIf(floor = 1, ".", "s.")
+        ElseIf ceiling > 0 And Len(requiredText) > ceiling Then
+            validationMessage = "Required Text is longer than " & CStr(ceiling) & " character" & IIf(ceiling = 1, ".", "s.")
+        End If
     End If
 
     If validationMessage <> "" Then
@@ -5650,20 +5951,60 @@ Sub ValidateWhitelist(ByVal argument As String, ByVal parameterName As String, B
     Dim currentWhitelistedWord As String
     Dim whitelistValues As String
 
-    Dim index As Long
-    For index = LBound(whitelist) To UBound(whitelist)
-        currentWhitelistedWord = CStr(whitelist(index))
+    If IsArray(whitelist) = False Then
+        validationMessage = "Whitelist isn't passed in via an array."
+    ElseIf UBound(whitelist) < LBound(whitelist) Then
+        validationMessage = "Whitelist array is empty."
+    Else
+        Dim index As Long
+        For index = LBound(whitelist) To UBound(whitelist)
+            currentWhitelistedWord = CStr(whitelist(index))
 
-        If StrComp(currentWhitelistedWord, argument, vbBinaryCompare) = 0 Then
-            argumentIsWhitelisted = True
-            Exit For
+            If StrComp(currentWhitelistedWord, argument, vbBinaryCompare) = 0 Then
+                argumentIsWhitelisted = True
+                Exit For
+            End If
+        Next index
+
+        If argumentIsWhitelisted = False Then
+            whitelistValues = Join(whitelist, ", ")
+
+            validationMessage = "Value isn't in the whitelist (" & whitelistValues & ")."
         End If
-    Next index
+    End If
 
-    If argumentIsWhitelisted = False Then
-        whitelistValues = Join(whitelist, ", ")
+    If validationMessage <> "" Then
+        validationMessage = "Parameter """ & parameterName & """ failed validation. " & validationMessage
 
-        validationMessage = "Value is not in the whitelist (" & whitelistValues & ")."
+        If validation = "" Then
+            validation = validationMessage
+        Else
+            validation = validation & " " & validationMessage
+        End If
+    End If
+End Sub
+
+Sub ValidateWorkbook(ByVal workbook As Variant, ByVal parameterName As String, ByRef validation As String, Optional ByVal validWorkbook As Boolean)
+    Dim validationMessage As String
+    Dim workbookName As String
+
+    If IsObject(workbook) = False Then
+        validationMessage = "Workbook isn't an object."
+    ElseIf workbook Is Nothing = True Then
+        If validWorkbook = False Then
+            validationMessage = "Workbook isn't assigned."
+        End If
+    ElseIf validWorkbook = True Then
+        validationMessage = "Workbook is already assigned."
+    ElseIf TypeName(workbook) <> "Workbook" Then
+        validationMessage = "Workbook isn't a valid open workbook."
+    Else
+        On Error Resume Next
+        workbookName = workbook.Name
+        If Err.Number <> 0 Or Len(workbookName) = 0 Then
+            validationMessage = "Workbook isn't a valid open workbook."
+        End If
+        On Error GoTo 0
     End If
 
     If validationMessage <> "" Then
